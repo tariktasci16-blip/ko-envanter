@@ -424,7 +424,8 @@ class Veri:
                 k["fark"] = None if on is None else k["coin"] - on
                 on = k["coin"]
                 son[k["zaman"][:10]] = k["coin"]
-            on = None
+            # ilk günün öncesi yok: o günün ilk kaydı başlangıç sayılır (tek kayıt varsa boş kalır)
+            on = ks[0]["coin"] if len(ks) > 1 and ks[0]["zaman"][:10] == ks[1]["zaman"][:10] else None
             for g in sorted(son):
                 gunler.setdefault(g, {})[h["id"]] = None if on is None else son[g] - on
                 on = son[g]

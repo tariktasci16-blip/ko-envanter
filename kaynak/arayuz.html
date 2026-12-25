@@ -108,7 +108,7 @@ async function gunluk(){const k=sekN,d=await api('gunluk');await simge();
  if(!d.pivot.length)return bas(k,'<h2>Henüz kayıt yok</h2><p class="not">İlk okumadan sonra kayıtlar burada görünür.</p>');
  if(!bas(k,`<h2>Gün gün kazanç</h2><div class="t gun"><table id="pv"><thead><tr><th>Gün</th>${d.hesaplar.map(h=>`<th class="n">${e(h)}</th>`).join('')}<th class="n">Toplam</th></tr></thead><tbody>
  ${d.pivot.map(p=>`<tr><th>${z(p.gun)}</th>${p.deger.map(v=>`<td class="n">${f(v)}</td>`).join('')}<td class="n"><b>${f(p.toplam)}</b></td></tr>`).join('')}</tbody></table></div>
- <p class="not">Günün son kaydındaki coin eksi önceki kayıtlı günün son kaydındaki coin. İlk günün öncesi olmadığı için boş kalır.</p>
+ <p class="not">Günün son kaydındaki coin eksi önceki kayıtlı günün son kaydındaki coin. İlk günde, o günün ilk kaydından sonraki kazanç gösterilir.</p>
  <div class="ik">${d.tablolar.map(t=>`<div><h2>${e(t.ad)} (Luna${t.sunucu})</h2><div class="t gun"><table><thead><tr><th>Tarih-saat</th><th class="n">Coin</th><th class="n">Fark</th><th></th></tr></thead><tbody>
  ${t.kayitlar.map(r=>`<tr data-i="${r.id}" data-w="${e(r.agirlik)}"><th>${z(r.zaman)}${r.uyari?` <span class="uy" title="${e(r.uyari)}">⚠</span>`:''}</th><td class="n">${n(r.coin)}</td><td class="n">${f(r.fark)}</td><td class="n"><button class="kucuk" data-a="stok">Stok</button> <button class="kucuk" data-a="sil">Sil</button></td></tr>`).join('')||'<tr><td>Kayıt yok</td></tr>'}</tbody></table></div></div>`).join('')}</div>`))return;
  $('#m .ik').onclick=x=>{const b=x.target,tr=b.closest('tr[data-i]');if(!b.dataset.a)return;dene(async()=>{const id=+tr.dataset.i;

@@ -141,6 +141,8 @@ class VeriTest(unittest.TestCase):
         self.assertEqual([s["ad"] for s in h["stok"] if s["fiyat"] is None], ["Rotten Eye"])
         self.assertEqual([p["toplam"] for p in v.gunluk()["pivot"]], [500, None])
         self.assertTrue(os.path.getsize(v.excel()) > 0)
+        v.okuma_isle([okuma(150, "5.0/1170.0")], "2026-12-24 12:00:00")
+        self.assertEqual([p["toplam"] for p in v.gunluk()["pivot"]], [450, 50])
 
 
 class GuncelleTest(unittest.TestCase):

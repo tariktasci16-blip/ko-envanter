@@ -1,8 +1,1 @@
-- Yeni görünüm, logo ve eşya simgeleri.
-- Grafikler sekmesi: gün gün kazanç, coin seyri, en değerli stoklar.
-- Oyun ya da Parsec simge durumundaysa pencere birkaç saniye açılıp okunur, sonra geri küçültülür. Knight Online için bir kez Windows izni istenir.
-- Üstü kapalı slotlardaki eşyalar 0 sayılmaz, son bilinen adet "tahmini" olarak kullanılır.
-- Satış takibi: hangi eşyadan kaç adet azaldı, tahmini geliri ne.
-- Fiyatı üç sunucuya birden yazma.
-- Veri klasörü artık programın önünde açılır.
-- Uzun süredir görünmeyen hesaplar için uyarı verilmez.- Kayıtları sıfırla düğmesi (Hesaplar sekmesi): önce yedek alır; fiyatlar ve adlar kalır.
+- Gün gün kazanç: ilk günün (ya da sıfırlama yapılan günün) kazancı artık boş kalmaz, o günün ilk kaydından itibaren hesaplanır.
