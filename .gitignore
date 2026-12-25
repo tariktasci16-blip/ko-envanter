@@ -1,0 +1,8 @@
+ortam/
+build/
+dist/
+__pycache__/
+*.exe
+*.db
+*.xlsx
+son_goruntu.png

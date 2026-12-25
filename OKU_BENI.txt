@@ -1,0 +1,29 @@
+﻿KO ENVANTER DEFTERİ
+
+KULLANIM
+- KO-Envanter.exe dosyasını aç. Windows "bilinmeyen yayımcı" uyarısı gösterebilir, çünkü exe imzalı değil.
+- İki oyunda da envanteri aç, üstleri kapanmasın. "Şimdi oku" düğmesine bas.
+- Program okurken yalnızca kendi penceresini kısa süre küçültür. Oyuna dokunmaz.
+- Otomatik okuma için program açık kalmalı. Pencereyi kapatınca program da kapanır.
+- Program hesabı ağırlık sınırından tanır (1035.0/1170.0 yazısındaki 1170.0). Tanımadığı karakteri bir kez sorar.
+- Sohbet penceresi alt slotları kapatıyorsa oradaki eşyalar sayılmayabilir.
+- Emin olunamayan coin veya adlandırılmış eşya adedi varsa o hesap kaydedilmez, nedeni yazılır.
+
+GÜNCELLEME
+- Program açılışta ve 12 saatte bir yeni sürüme bakar. Varsa üstte "Şimdi güncelle" düğmesi çıkar.
+- Sağ üstteki "Sürüm" düğmesi hemen denetler. Güncellemeden önce kayıtların yedeği alınır.
+
+YENİ SÜRÜM YAYIMLAMA
+1. kaynak/surum.py içindeki SURUM değerini artır (2.0.0 -> 2.0.1).
+2. DEGISIKLIKLER.md dosyasına ne değiştiğini yaz.
+3. GitHub'da main dalına gönder. GitHub exe'yi derler ve yayımlar.
+Depo herkese açık (public) olmalı, yoksa program yeni sürümü göremez.
+
+VERİLER
+Kullanıcı klasöründeki "KO Envanter" klasöründe durur ("Veri klasörü" düğmesi açar), GitHub'a gitmez.
+kayitlar.db: tüm geçmiş. Yedek ve Excel: düğmelerle oluşan dosyalar.
+son_goruntu.png: son okunan ekran. hata.txt: sorun olursa ayrıntılar.
+Yedeği geri yüklemek için programı kapat, yedek dosyasını kayitlar.db adıyla bu klasöre kopyala.
+
+EXE'Yİ KENDİN DERLEMEK
+EXE_YAP.bat dosyasına çift tıkla. Bu yolla derlenen exe'de güncelleme düğmesi çalışmaz.

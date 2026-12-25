@@ -1,0 +1,6 @@
+- Hesaplar artık sunucudan değil ağırlık sınırından tanınıyor; iki hesap aynı sunucuda olabilir.
+- Tanınmayan karakter tahminle kaydedilmiyor, bir kez soruluyor.
+- Yanlış hesaba yazılmış eski kayıtlar Hesaplar sekmesinde listeleniyor, taşınabiliyor.
+- Kılıç ve zırh gibi adetsiz eşyalar artık "adedi okunamadı" hatası vermiyor.
+- Sohbet penceresinin altında kalan slotlardan bozuk eşya eklenmiyor.
+- Program içinden güncelleme.

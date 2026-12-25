@@ -1,0 +1,36 @@
+# main dalına gönderilen kodda surum.py içindeki SURUM yeniyse exe'yi derler ve yayımlar.
+# Programdaki "Şimdi güncelle" düğmesi bu sürümü indirir.
+name: Yayinla
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: yayinla
+jobs:
+  yayinla:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - id: s
+        shell: bash
+        run: |
+          s=$(python -c "import sys; sys.path.insert(0,'kaynak'); import surum; print(surum.SURUM)")
+          echo "surum=$s" >> "$GITHUB_OUTPUT"
+          if gh release view "v$s" >/dev/null 2>&1; then echo "yeni=0"; else echo "yeni=1"; fi >> "$GITHUB_OUTPUT"
+      - run: python -m pip install -q -r requirements.txt
+      - run: python -m unittest discover -s test -v
+      - if: steps.s.outputs.yeni == '1'
+        shell: bash
+        run: |
+          sed -i "s|^DEPO = \"\"|DEPO = \"$GITHUB_REPOSITORY\"|" kaynak/surum.py
+          grep -q "^DEPO = \"$GITHUB_REPOSITORY\"" kaynak/surum.py
+          python -m PyInstaller --noconfirm --clean KO-Envanter.spec
+          gh release create "v${{ steps.s.outputs.surum }}" dist/KO-Envanter.exe --target "$GITHUB_SHA" --title "KO Envanter ${{ steps.s.outputs.surum }}" --notes-file DEGISIKLIKLER.md

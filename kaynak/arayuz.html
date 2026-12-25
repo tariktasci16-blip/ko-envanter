@@ -1,0 +1,134 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>KO Envanter Defteri</title><link rel="icon" href="data:,">
+<style>
+:root{--z:#15181b;--p:#1d2125;--p2:#262b30;--c:#363d44;--y:#e9e6df;--s:#a3a9ad;--a:#e0b34a;--ay:#1b1608;--i:#7fc98f;--k:#f08a7c;--u:#e9bd62}
+*{box-sizing:border-box}body{margin:0;background:var(--z);color:var(--y);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--p);border-bottom:1px solid var(--c);padding:12px 20px 0}
+.ust{display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:17px;font-weight:600;margin:0;margin-right:auto}
+nav{display:flex;gap:4px;margin-top:10px;flex-wrap:wrap}nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--s);padding:8px 12px}
+nav button[aria-selected=true]{color:var(--y);border-color:var(--a)}
+button,select,input{font:inherit;color:var(--y);background:var(--p2);border:1px solid var(--c);border-radius:5px;padding:6px 11px}
+button{cursor:pointer}button:hover{border-color:var(--s)}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--a);outline-offset:1px}.ana{background:var(--a);color:var(--ay);border-color:var(--a);font-weight:600}
+main{padding:20px;max-width:1240px;margin:auto}h2{font-size:15px;font-weight:600;margin:26px 0 8px}h2:first-child{margin-top:0}
+.t{overflow-x:auto;border:1px solid var(--c);border-radius:6px;background:var(--p)}table{border-collapse:collapse;width:100%}
+th,td{padding:7px 12px;text-align:left;border-bottom:1px solid var(--c);white-space:nowrap}tr:last-child>*{border-bottom:0}
+thead th{color:var(--s);font-weight:500;font-size:13px}tbody th{font-weight:400}.n{text-align:right;font-variant-numeric:tabular-nums}
+.kar>*{font-weight:600;font-size:16px;background:var(--p2)}.kar .n{color:var(--a)}.ayri>*{color:var(--s)}.art{color:var(--i)}.eks{color:var(--k)}
+.not{color:var(--s);margin:8px 0}.sat{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+#msj{margin-top:10px;display:grid;gap:3px}#msj:empty{display:none}#msj div{padding-left:10px;border-left:3px solid var(--s)}
+#msj .iyi{border-color:var(--i)}#msj .uyari{border-color:var(--u)}#msj .hata{border-color:var(--k)}
+.sm{width:38px;height:38px;display:block;border-radius:3px}.fy{width:118px;text-align:right}.ad{width:240px}.yok{opacity:.5}
+.gun{max-height:60vh;overflow:auto}.gun thead th{position:sticky;top:0;background:var(--p)}.ik{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:18px}
+.kart{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;border:1px solid var(--u);border-radius:6px;background:var(--p);padding:12px;margin-bottom:16px}.kart img{max-width:300px;border-radius:4px}.kart>div{flex:1;min-width:260px}
+#gn:empty,#bk:empty{display:none}#gn{margin-top:10px;padding:8px 12px;border:1px solid var(--a);border-radius:6px;background:var(--p2)}#gn p{margin:4px 0 0;color:var(--s);white-space:pre-wrap;max-height:120px;overflow:auto}
+.kucuk{padding:2px 8px;font-size:13px}.stk{white-space:normal;color:var(--s)}.uy{color:var(--u);white-space:normal}
+@media(max-width:560px){main{padding:12px}.ik{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="ust"><h1>KO Envanter Defteri</h1>
+<label>Otomatik okuma <select id="ar"><option value="0">Kapalı</option><option value="5">5 dk</option><option value="10">10 dk</option><option value="15">15 dk</option><option value="30">30 dk</option><option value="60">60 dk</option></select></label>
+<span id="kl" class="not" style="margin:0"></span>
+<button id="xl">Excel'e aktar</button><button id="yd">Yedekle</button><button id="kf">Veri klasörü</button>
+<button id="gb">Güncelleme</button>
+<button class="ana" id="ok">Şimdi oku</button></div><div id="gn" role="status"></div><div id="msj" role="status"></div>
+<nav role="tablist"></nav></header><main><div id="bk"></div><div id="m"></div></main>
+<script>
+const TOKEN="__TOKEN__",$=s=>document.querySelector(s),nf=new Intl.NumberFormat('tr-TR');
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),n=v=>v==null?'–':nf.format(v);
+const f=v=>v==null?'–':`<span class="${v>0?'art':v<0?'eks':''}">${v>0?'+':''}${nf.format(v)}</span>`;
+const z=t=>t.slice(8,10)+'.'+t.slice(5,7)+'.'+t.slice(0,4)+(t.length>10?' '+t.slice(11,16):'');
+async function api(a,d={}){let r;try{r=await fetch('/api/'+a,{method:'POST',body:JSON.stringify({...d,token:TOKEN})})}
+ catch{throw Error('Program kapanmış görünüyor. Bu pencereyi kapatıp KO-Envanter.exe dosyasını yeniden aç.')}
+ const j=await r.json();if(!r.ok)throw Error(j.hata);return j}
+const msj=l=>$('#msj').innerHTML=l.map(([t,m])=>`<div class="${t}">${e(m)}</div>`).join('');
+const dene=async g=>{try{return await g()}catch(x){msj([['hata',x.message]])}};
+const PEN=Math.random().toString(36).slice(2);let bkN=0,srm=null,gnS='';
+let sek='kazanc',t1=null,t2=null,sonZ=null,sekN=0;
+const S={kazanc:['Kazanç',kazanc],esya:['Eşyalar ve fiyatlar',esyalar],gun:['Günlük kayıtlar',gunluk],hesap:['Hesaplar',hesaplar]};
+$('nav').innerHTML=Object.entries(S).map(([k,[a]])=>`<button role="tab" data-k="${k}">${a}</button>`).join('');
+$('nav').onclick=x=>{const k=x.target.dataset.k;if(k){sek=k;msj([]);git()}};
+function git(){sekN++;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k==sek));return dene(S[sek][1])}
+const bas=(k,h)=>{if(k==sekN)$('#m').innerHTML=h;return k==sekN};
+
+async function kazanc(){const k=sekN,d=await api('kazanc',{t1,t2});
+ if(!d.zamanlar.length)return bas(k,'<h2>Henüz kayıt yok</h2><p class="not">Oyunda envanteri aç, sonra sağ üstteki “Şimdi oku” düğmesine bas. Kazanç, ikinci kayıttan itibaren oluşur.</p>');
+ const o=(s)=>d.zamanlar.slice().reverse().map(t=>`<option value="${t}"${t==s?' selected':''}>${z(t)}${t.slice(16)}</option>`).join('');
+ const v=d.hesaplar.filter(h=>h.var),top=a=>v.reduce((q,h)=>q+h[a],0);
+ const r=(ad,g,t='',c='')=>`<tr class="${c}"><th>${ad}</th>${v.map(h=>`<td class="n">${g(h)}</td>`).join('')}<td class="n">${t}</td></tr>`;
+ const eks=v.map(h=>[h,h.stok.filter(s=>s.adet&&s.fiyat==null)]).filter(q=>q[1].length);
+ if(!bas(k,`<div class="sat"><label>İlk kayıt <select id="t1">${o(d.t1)}</select></label><label>Son kayıt <select id="t2">${o(d.t2)}</select></label><button id="tum">Tüm dönem</button></div>
+ <div class="t"><table id="kz"><thead><tr><th></th>${v.map(h=>`<th class="n">${e(h.ad)} (Luna${h.sunucu})</th>`).join('')}<th class="n">Toplam</th></tr></thead><tbody>
+ ${r('Kullanılan kayıtlar',h=>z(h.ilk_zaman)+' → '+z(h.son_zaman))}
+ ${r('İlk coin',h=>n(h.ilk_coin),n(top('ilk_coin')))}${r('Son coin',h=>n(h.son_coin),n(top('son_coin')))}
+ ${r('Coin farkı',h=>f(h.coin_fark),f(top('coin_fark')))}${r('Eldeki stok değeri (%3 komisyon düşülmüş)',h=>n(h.stok_deger),n(top('stok_deger')))}
+ ${r('Öngörülen kâr',h=>n(h.kar),n(top('kar')),'kar')}
+ ${r('Yalnızca stok değişimi',h=>f(h.stok_degisim),f(top('stok_degisim')))}</tbody></table></div>
+ <p class="not">Öngörülen kâr = coin farkı + eldeki stoğun tamamı × satış fiyatı × 0,97. “Yalnızca stok değişimi”, ilk kayıttan bu yana stok değerindeki farktır ve kâra ayrıca eklenmez.</p>
+ ${eks.length?`<h2>Fiyatı girilmemiş, toplama katılmayan eşyalar</h2><div class="t"><table id="fz"><tbody>${eks.map(([h,l])=>`<tr><th>${e(h.ad)} (Luna${h.fiyat_sunucu} fiyatı)</th><td class="stk">${l.map(s=>e(s.ad)+' × '+n(s.adet)).join(', ')}</td></tr>`).join('')}</tbody></table></div>`:''}
+ <h2>Eldeki stok hangi sunucuda kaç eder?</h2><div class="t"><table><thead><tr><th>Hesap</th><th class="n">Luna3</th><th class="n">Luna4</th><th class="n">Luna5</th></tr></thead><tbody>
+ ${v.map(h=>`<tr><th>${e(h.ad)}</th>${[3,4,5].map(s=>`<td class="n">${h.fiyatli[s]?n(h.karsilastir[s]):'–'}${h.fiyatli[s]<h.cesit?` <span class="not">(${h.fiyatli[s]}/${h.cesit} fiyatlı)</span>`:''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+ <h2>Stok ayrıntısı</h2><div class="ik">${v.map(h=>`<div class="t"><table><thead><tr><th>${e(h.ad)}</th><th class="n">İlk</th><th class="n">Son</th><th class="n">Fiyat</th><th class="n">Net değer</th></tr></thead><tbody>${h.stok.map(s=>`<tr><th>${e(s.ad)}</th><td class="n">${n(s.ilk)}</td><td class="n">${n(s.adet)}</td><td class="n">${n(s.fiyat)}</td><td class="n">${n(s.deger)}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div>`))return;
+ $('#t1').onchange=x=>{t1=x.target.value;git()};$('#t2').onchange=x=>{t2=x.target.value;git()};$('#tum').onclick=()=>{t1=t2=null;git()}}
+
+async function esyalar(){const k=sekN,{esyalar:l,adlar}=await api('esyalar');
+ l.sort((a,b)=>(a.yoksay-b.yoksay)||(!!a.ad-!!b.ad));
+ if(!bas(k,`<p class="not" style="margin-top:0">Fiyatlar tek adet satış fiyatıdır, komisyonu program düşer. Yazdığın anda kaydedilir. “Yok say” işaretli eşyalar hiçbir hesaba girmez.</p>
+ <datalist id="dl">${adlar.filter(a=>!l.some(q=>q.ad==a)).map(a=>`<option>${e(a)}`).join('')}</datalist>
+ <div class="t"><table><thead><tr><th>Simge</th><th>Ad</th><th class="n">Luna3</th><th class="n">Luna4</th><th class="n">Luna5</th><th>Yok say</th><th></th></tr></thead><tbody>
+ ${l.map(q=>`<tr data-i="${q.id}" class="${q.yoksay?'yok':''}"><td><img class="sm" alt="" src="data:image/png;base64,${q.resim}"></td>
+ <td><input class="ad" list="dl" aria-label="Eşya adı" placeholder="Adsız #${q.id}" value="${e(q.ad)}"></td>
+ ${[3,4,5].map(s=>`<td class="n"><input class="fy" inputmode="numeric" aria-label="Luna${s} fiyatı" data-s="${s}" value="${q.fiyat[s]==null?'':n(q.fiyat[s])}"></td>`).join('')}
+ <td><input type="checkbox" aria-label="Yok say"${q.yoksay?' checked':''}></td><td>${q.ad?'':'<button class="kucuk">Sil</button>'}</td></tr>`).join('')}</tbody></table></div>`))return;
+ $('#m tbody').onchange=x=>{const t=x.target,tr=t.closest('tr'),id=+tr.dataset.i;dene(async()=>{
+  if(t.type=='checkbox'){await api('esya_yoksay',{id,deger:t.checked});tr.classList.toggle('yok',t.checked)}
+  else if(t.dataset.s){const r=await api('fiyat',{id,sunucu:+t.dataset.s,deger:t.value});t.value=r.fiyat==null?'':n(r.fiyat)}
+  else await api('esya_ad',{id,ad:t.value});msj([])})};
+ $('#m tbody').onclick=x=>{if(x.target.tagName!='BUTTON')return;const id=+x.target.closest('tr').dataset.i;if(confirm('Bu adsız eşya, geçmiş kayıtlardaki adetleriyle birlikte silinsin mi? Geri alınamaz.'))dene(async()=>{await api('esya_sil',{id});await git()})}}
+
+async function gunluk(){const k=sekN,d=await api('gunluk');
+ if(!d.pivot.length)return bas(k,'<h2>Henüz kayıt yok</h2><p class="not">İlk okumadan sonra kayıtlar burada görünür.</p>');
+ if(!bas(k,`<h2>Gün gün kazanç</h2><div class="t gun"><table id="pv"><thead><tr><th>Gün</th>${d.hesaplar.map(h=>`<th class="n">${e(h)}</th>`).join('')}<th class="n">Toplam</th></tr></thead><tbody>
+ ${d.pivot.map(p=>`<tr><th>${z(p.gun)}</th>${p.deger.map(v=>`<td class="n">${f(v)}</td>`).join('')}<td class="n"><b>${f(p.toplam)}</b></td></tr>`).join('')}</tbody></table></div>
+ <p class="not">Günün son kaydındaki coin eksi önceki kayıtlı günün son kaydındaki coin. İlk günün öncesi olmadığı için boş kalır.</p>
+ <div class="ik">${d.tablolar.map(t=>`<div><h2>${e(t.ad)} (Luna${t.sunucu})</h2><div class="t gun"><table><thead><tr><th>Tarih-saat</th><th class="n">Coin</th><th class="n">Fark</th><th></th></tr></thead><tbody>
+ ${t.kayitlar.map(r=>`<tr data-i="${r.id}" data-w="${e(r.agirlik)}"><th>${z(r.zaman)}${r.uyari?` <span class="uy" title="${e(r.uyari)}">⚠</span>`:''}</th><td class="n">${n(r.coin)}</td><td class="n">${f(r.fark)}</td><td class="n"><button class="kucuk" data-a="stok">Stok</button> <button class="kucuk" data-a="sil">Sil</button></td></tr>`).join('')||'<tr><td>Kayıt yok</td></tr>'}</tbody></table></div></div>`).join('')}</div>`))return;
+ $('#m .ik').onclick=x=>{const b=x.target,tr=b.closest('tr[data-i]');if(!b.dataset.a)return;dene(async()=>{const id=+tr.dataset.i;
+  if(b.dataset.a=='sil'){if(confirm('Bu kayıt kalıcı olarak silinsin mi? Geri alınamaz.')){await api('kayit_sil',{id});git()}return}
+  if(tr.nextSibling?.className=='ac')return tr.nextSibling.remove();
+  const l=await api('stok',{id}),u=tr.querySelector('.uy')?.title;tr.insertAdjacentHTML('afterend',`<tr class="ac"><td colspan="4" class="stk">${l.map(s=>e(s.ad)+' × '+n(s.adet)).join(', ')||'Stok yok'}${tr.dataset.w?`<div>Ağırlık: ${e(tr.dataset.w)}</div>`:''}${u?`<div class="uy">${e(u)}</div>`:''}</td></tr>`)})}}
+
+async function hesaplar(){const k=sekN,{hesaplar:l,yoksay:ys}=await api('hesaplar'),sp=await api('supheliler');
+ const sv=(s,b)=>(b?'<option value="">Kendi sunucusu</option>':'')+[3,4,5].map(q=>`<option value="${q}"${q==s?' selected':''}>Luna${q}</option>`).join('');
+ const st=h=>`<tr data-i="${h.id||''}"><td><input class="ad" aria-label="Hesap adı" placeholder="Yeni hesap adı" value="${e(h.ad)}"></td><td><select aria-label="Sunucu">${sv(h.sunucu)}</select></td><td><select aria-label="Fiyat sunucusu">${sv(h.fiyat_sunucu,1)}</select></td><td>${(h.agirlik||[]).map(a=>`${e(a)} <button class="kucuk" data-u="${e(a)}">Unut</button>`).join(' ')||'–'}</td><td><button class="kyd">${h.id?'Kaydet':'Ekle'}</button></td></tr>`;
+ if(!bas(k,`${sp.length?`<h2>Yanlış hesaba yazılmış olabilecek kayıtlar</h2><p class="not">Bu kayıtların ağırlık sınırı, yazıldıkları hesabınkine uymuyor. Kazanç hesabını bozarlar; doğru hesaba taşı ya da sil.</p><div class="t"><table><thead><tr><th>Tarih-saat</th><th class="n">Coin</th><th>Ağırlık</th><th>Şu anki hesap</th><th>Doğru hesap</th><th></th></tr></thead><tbody id="sp">${sp.map(r=>`<tr data-i="${r.id}"><th>${z(r.zaman)}</th><td class="n">${n(r.coin)}</td><td>${e(r.agirlik)}</td><td>${e(r.hesap)}</td><td>${hs(l,r.oneri)}</td><td><button class="kucuk" data-a="tasi">Taşı</button> <button class="kucuk" data-a="sil">Sil</button></td></tr>`).join('')}</tbody></table></div>`:''}
+ <h2>Hesaplar</h2><div class="t"><table><thead><tr><th>Hesap adı</th><th>Sunucu</th><th>Uygulanacak fiyat</th><th>Ağırlık sınırı</th><th></th></tr></thead><tbody id="hs">${l.map(st).join('')}${st({ad:'',sunucu:4})}</tbody></table></div>
+ <p class="not">Program hesabı envanterdeki ağırlık sınırından tanır (örneğin 1035.0/1170.0 yazısındaki 1170.0). Sınır değişirse bir kez sorar. Sunucu, ekranda okunan LUNA yazısına göre kendiliğinden güncellenir.</p>${ys.length?`<p class="not">Atlanan karakterler: ${ys.map(a=>`${e(a)} <button class="kucuk" data-y="${e(a)}">Yeniden sor</button>`).join(' ')}</p>`:''}
+ <h2>Okuma testi</h2><p class="not">Bir ekran görüntüsü seç, programın ne okuduğunu gör. Kayıt eklenmez.</p><input type="file" id="ds" accept="image/png,image/jpeg,image/bmp" aria-label="Ekran görüntüsü"><div id="dc"></div>`))return;
+ document.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>dene(async()=>{await api('agirlik_unut',{azami:b.dataset.y,id:0});git()}));
+ if(sp.length)$('#sp').onclick=x=>{const a=x.target.dataset.a,tr=x.target.closest('tr');if(!a)return;const id=+tr.dataset.i;dene(async()=>{
+  if(a=='sil'){if(!confirm('Bu kayıt kalıcı olarak silinsin mi? Geri alınamaz.'))return;await api('kayit_sil',{id})}else{const h=hoku(tr);if(!h)return;await api('kayit_tasi',{id,...h})}
+  await git();msj([['iyi',a=='sil'?'Kayıt silindi.':'Kayıt taşındı.']])})};
+ $('#hs').onclick=x=>{if(x.target.tagName!='BUTTON')return;const tr=x.target.closest('tr');if(x.target.dataset.u)return dene(async()=>{await api('agirlik_unut',{azami:x.target.dataset.u,id:+tr.dataset.i});git()});const [a,b]=tr.querySelectorAll('select');dene(async()=>{await api('hesap',{id:+tr.dataset.i||null,ad:tr.querySelector('input').value,sunucu:a.value,fiyat_sunucu:b.value});await git();msj([['iyi','Hesap kaydedildi.']])})};
+ $('#ds').onchange=x=>{const g=x.target.files[0];if(!g)return;$('#dc').innerHTML='<p class="not">Okunuyor…</p>';const r=new FileReader;r.onload=()=>dene(async()=>{let o;try{o=await api('dene',{resim:r.result.split(',')[1]})}catch(q){$('#dc').innerHTML='';throw q}
+  $('#dc').innerHTML=o.map(w=>`<h2>${w.sunucu?'LUNA'+w.sunucu:'Sunucu okunamadı'}</h2><div class="t"><table><tbody><tr><th>Coin</th><td>${n(w.coin)}</td></tr><tr><th>Ağırlık</th><td>${e(w.agirlik||'Okunamadı')}</td></tr><tr><th>Eşyalar</th><td class="stk">${w.esya.map(s=>e(s.ad)+' × '+n(s.adet)).join(', ')}</td></tr><tr><th>Tanınmayan simge</th><td>${w.yeni}</td></tr>${w.sorun.length?`<tr><th>Sorun</th><td class="uy">${e(w.sorun.join('; '))}</td></tr>`:''}${w.kapali.length?`<tr><th>Üstü kapalı</th><td class="stk">${e(w.kapali.join(', '))}</td></tr>`:''}</tbody></table></div>`).join('')||'<p class="uy">Envanter penceresi bulunamadı.</p>'});r.readAsDataURL(g)}}
+
+// hesap seçici: var olan hesaplar + yeni hesap
+const hs=(l,s)=>`<select class="hsec" aria-label="Doğru hesap" onchange="this.nextElementSibling.hidden=this.value!='yeni'"><option value="">Seç…</option>${l.map(h=>`<option value="${h.id}"${h.id==s?' selected':''}>${e(h.ad)}</option>`).join('')}<option value="yeni">Yeni hesap…</option></select><input class="yad" aria-label="Yeni hesap adı" placeholder="Yeni hesap adı" hidden>`;
+function hoku(k){const v=k.querySelector('.hsec').value,a=k.querySelector('.yad').value.trim();if(!v||(v=='yeni'&&!a)){msj([['hata',v?'Yeni hesabın adını yaz.':'Önce hesabı seç.']]);return null}return v=='yeni'?{yeni_ad:a}:{hesap:+v}}
+async function bekleyen(){const b=await api('bekleyen');bkN=b.liste.length?b.no:0;
+ $('#bk').innerHTML=b.liste.map(o=>`<div class="kart" data-i="${o.i}"><img alt="Okunan envanter" src="data:image/png;base64,${o.resim}"><div><b>Bu envanter hangi hesabın?</b><p class="not">${o.sunucu?'LUNA'+o.sunucu+' · ':''}${n(o.coin)} coin · ağırlık ${e(o.agirlik)}</p><div class="sat">${hs(b.hesaplar)}<button class="ana" data-a="kaydet">Bu hesaba kaydet</button><button data-a="atla">Bu karakteri hep atla</button></div></div></div>`).join('')}
+$('#bk').onclick=x=>{const a=x.target.dataset.a,k=x.target.closest('.kart');if(!a)return;const h=a=='atla'?{yoksay:1}:hoku(k);if(!h)return;dene(async()=>{const r=await api('bekleyen_ata',{no:bkN,i:+k.dataset.i,...h});sonZ=r.zaman;await bekleyen();await git();msj(r.mesajlar)})};
+function guncel(g){const s=g.asama?`<b>${g.asama=='indiriliyor'?'Güncelleme indiriliyor… %'+g.yuzde:'Güncelleme kuruluyor, program birazdan kendini yenileyecek…'}</b>`:
+ (g.hata?`<div class="uy">${e(g.hata)}</div>`:'')+(g.yeni?`<b>Yeni sürüm hazır: ${e(g.yeni.surum)}</b> <button class="ana kucuk" id="gk">Şimdi güncelle</button>${g.yeni.not?`<p>${e(g.yeni.not)}</p>`:''}`:'');
+ if(s!=gnS){gnS=s;$('#gn').innerHTML=s;const b=$('#gk');if(b)b.onclick=()=>{b.disabled=true;dene(async()=>{await api('guncelle');durum()})}}}
+$('#gb').onclick=()=>dene(async()=>{const b=$('#gb');b.disabled=true;try{const r=await api('guncel_bak');msj([[r.surum?'iyi':'bilgi',r.surum?'Yeni sürüm bulundu: '+r.surum:'Program güncel (sürüm '+srm+').']]);durum()}finally{b.disabled=false}});
+$('#ok').onclick=async()=>{const b=$('#ok');b.disabled=true;b.textContent='Okunuyor…';await dene(async()=>{const r=await api('oku');sonZ=r.zaman;await bekleyen();await git();msj(r.mesajlar)});b.disabled=false;b.textContent='Şimdi oku'};
+$('#ar').onchange=x=>dene(async()=>{await api('aralik',{dk:x.target.value});durum()});
+$('#xl').onclick=()=>dene(async()=>msj([['iyi','Excel dosyası kaydedildi: '+(await api('excel')).yol]]));
+$('#yd').onclick=()=>dene(async()=>msj([['iyi','Yedek alındı: '+(await api('yedek')).yol]]));
+$('#kf').onclick=()=>dene(()=>api('klasor'));
+async function durum(){try{const d=await api('durum',{pencere:PEN});if(srm&&srm!=d.surum)return location.reload();srm=d.surum;$('#gb').textContent='Sürüm '+srm;$('#gb').title='Güncelleme var mı diye bak';guncel(d.guncel);if(d.bekleyen!=bkN)await bekleyen();$('#ar').value=d.aralik;$('#kl').textContent=d.kalan!=null?`Sonraki: ${Math.ceil(d.kalan/60)} dk içinde`:'';
+ if(d.son.zaman&&d.son.zaman!=sonZ&&!$('#ok').disabled){sonZ=d.son.zaman;if(sek=='kazanc'||sek=='gun')await git();msj(d.son.mesajlar)}}catch{}}
+addEventListener('pagehide',()=>navigator.sendBeacon('/api/kapandi',JSON.stringify({token:TOKEN,pencere:PEN})));
+setInterval(durum,3000);durum();git();
+</script></body></html>
