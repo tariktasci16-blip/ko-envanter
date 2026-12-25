@@ -2,6 +2,7 @@
 import base64
 import collections
 import datetime as dt
+import json
 import os
 import sqlite3
 import threading
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS fiyat(esya_id INTEGER REFERENCES esya(id) ON DELETE C
 CREATE TABLE IF NOT EXISTS kayit(id INTEGER PRIMARY KEY, hesap_id INTEGER NOT NULL REFERENCES hesap(id),
   zaman TEXT NOT NULL, coin INTEGER NOT NULL, agirlik TEXT, uyari TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS stok(kayit_id INTEGER REFERENCES kayit(id) ON DELETE CASCADE, esya_id INTEGER
-  REFERENCES esya(id) ON DELETE CASCADE, adet INTEGER NOT NULL, PRIMARY KEY(kayit_id, esya_id));
+  REFERENCES esya(id) ON DELETE CASCADE, adet INTEGER NOT NULL, tahmini INTEGER NOT NULL DEFAULT 0,
+  slotlar TEXT NOT NULL DEFAULT '', PRIMARY KEY(kayit_id, esya_id));
 CREATE TABLE IF NOT EXISTS ayar(ad TEXT PRIMARY KEY, deger TEXT);
 CREATE TABLE IF NOT EXISTS hesap_agirlik(azami TEXT NOT NULL, hesap_id INTEGER NOT NULL,
   PRIMARY KEY(azami, hesap_id));
@@ -75,9 +77,12 @@ class Veri:
         eski = os.path.isfile(self.yol) and os.path.getsize(self.yol) > 0
         self.db = sqlite3.connect(self.yol, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
-        if eski and self.db.execute("PRAGMA user_version").fetchone()[0] < 2:
+        no = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if eski and no < 3:
             self.yedekle("guncelleme-oncesi")
-            self._surum2()
+            if no < 2:
+                self._surum2()
+            self._surum3()
         self.db.execute("PRAGMA foreign_keys=ON")
         with self.db:
             self.db.executescript(SEMA)
@@ -86,7 +91,16 @@ class Veri:
                     with open(os.path.join(okuma.KOK, "sablon", "esya", f"{i + 1:02d}.png"), "rb") as f:
                         self.db.execute("INSERT INTO esya(ad,resim) VALUES(?,?)", (ad, f.read()))
                 self.db.execute("INSERT INTO ayar VALUES('kuruldu','1')")
-            self.db.execute("PRAGMA user_version=2")
+            self.db.execute("PRAGMA user_version=3")
+
+    def _surum3(self):
+        """2.0.1: stokta tahmini adet işareti ve eşyanın durduğu slotlar."""
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='stok'").fetchone():
+                self.db.execute("ALTER TABLE stok ADD COLUMN tahmini INTEGER NOT NULL DEFAULT 0")
+                self.db.execute("ALTER TABLE stok ADD COLUMN slotlar TEXT NOT NULL DEFAULT ''")
+            self.db.execute("PRAGMA user_version=3")
 
     def _surum2(self):
         """1.x verisi: aynı sunucuda birden çok hesaba izin ver, ağırlık sınırlarını geçmişten öğren."""
@@ -185,8 +199,9 @@ class Veri:
                                   f"(önceden LUNA{h['sunucu']}); hesap güncellendi."))
                     h["sunucu"] = o["sunucu"]
                 stok = dict(o["esya"])
-                uyari = list(o.get("ikaz", []))
-                for resim, adet, adetli in o["yeni"]:
+                yerler = {i: dict(y) for i, y in o.get("yerler", {}).items()}
+                uyari = []
+                for resim, adet, adetli, *yer in o["yeni"]:
                     # aynı okumada diğer pencerede eklenmiş olabilir
                     en = max(((okuma.simge_benzer(resim, r), i) for i, r, _ in self.simgeler()), default=(0, 0))
                     if en[0] >= okuma.ESIK_SIMGE:
@@ -200,11 +215,21 @@ class Veri:
                         uyari.append(f"{self.esya_adi(i)} adedi okunamadı, sayılmadı")
                         continue
                     stok[i] = stok.get(i, 0) + adet
-                stok = {i: a for i, a in stok.items() if i not in yoksay}
+                    if yer:
+                        yerler.setdefault(i, {})[yer[0]] = adet
                 onceki = self.q("SELECT * FROM kayit WHERE hesap_id=? ORDER BY zaman DESC, id DESC LIMIT 1", h["id"])
+                eski = self.stok_tam(onceki[0]["id"]) if onceki else {}
+                tahmini, engel = self.tahmin_et(stok, yerler, eski, o)
+                if engel:
+                    mesaj.append(("hata", f"{h['ad']}: kaydedilmedi. " + "; ".join(engel) + "."))
+                    continue
+                stok = {i: a for i, a in stok.items() if i not in yoksay}
+                adli = [es[i]["ad"] for i in sorted(tahmini) if i in es and es[i]["ad"] and i not in yoksay]
+                if adli:
+                    uyari.append("Üstü kapalı slot için son bilinen adet kullanıldı: " + ", ".join(adli))
                 if onceki:
-                    e = {i: a for i, a in self.stok(onceki[0]["id"]).items() if i not in yoksay}
-                    kayip = [es[i]["ad"] for i in e if i not in stok and es[i]["ad"]]
+                    e = {i: r["adet"] for i, r in eski.items() if i not in yoksay}
+                    kayip = [es[i]["ad"] for i in e if i not in stok and es[i]["ad"] and not eski[i]["slotlar"]]
                     if kayip and o["kapali"]:
                         uyari.append(f"{len(o['kapali'])} slotun üstü kapalıydı; önceki kayıtta olup şimdi görünmeyen: " +
                                      ", ".join(kayip))
@@ -214,15 +239,45 @@ class Veri:
                         continue
                 k = self.db.execute("INSERT INTO kayit(hesap_id,zaman,coin,agirlik,uyari) VALUES(?,?,?,?,?)",
                                     (h["id"], zaman, o["coin"], o["agirlik"], ". ".join(uyari))).lastrowid
-                self.db.executemany("INSERT INTO stok VALUES(?,?,?)", [(k, i, a) for i, a in stok.items()])
+                self.db.executemany("INSERT INTO stok VALUES(?,?,?,?,?)", [
+                    (k, i, a, int(i in tahmini), json.dumps(yerler[i]) if yerler.get(i) else "") for i, a in stok.items()])
                 mesaj.append(("iyi", f"{h['ad']} (LUNA{h['sunucu']}): {bin_ayir(o['coin'])} coin ve "
                               f"{len(stok)} çeşit eşya kaydedildi."))
                 mesaj += [("uyari", f"{h['ad']}: {u}.") for u in uyari]
             if eksik_uyar and not bekleyen:
-                for h in self.q("SELECT * FROM hesap WHERE id IN (SELECT hesap_id FROM kayit)"):
-                    if h["id"] not in gorulen:
-                        mesaj.append(("bilgi", f"{h['ad']}: envanteri ekranda görünmüyor, bu hesap için kayıt eklenmedi."))
+                # son bir günde kaydı olmayan (artık kullanılmayan) hesap için uyarı verme
+                sinir = (dt.datetime.fromisoformat(zaman) - dt.timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+                yok = [h["ad"] for h in self.q("SELECT * FROM hesap WHERE id IN (SELECT hesap_id FROM kayit WHERE zaman>?)",
+                                               sinir) if h["id"] not in gorulen]
+                if yok:
+                    mesaj.append(("bilgi", "Envanteri ekranda görünmeyen: " + ", ".join(yok) + "."))
         return mesaj, bekleyen
+
+    def tahmin_et(self, stok, yerler, eski, o):
+        """Üstü kapalı ya da adedi okunamayan slotlarda önceki kaydın adedini kullanır (stok ve yerler'i
+        günceller). (tahmini eşya kümesi, giderilemeyen sorunlar) döner."""
+        tahmini, engel = set(), []
+
+        def ekle(i, n, a):
+            stok[i] = stok.get(i, 0) + a
+            yerler.setdefault(i, {})[n] = a
+            tahmini.add(i)
+        for i, n, metin in o.get("belirsiz", []):
+            r = eski.get(i)
+            adet = r and (r["slotlar"].get(n) or (r["adet"] if not r["slotlar"] and i not in stok else None))
+            if adet:
+                ekle(i, n, adet)
+            else:
+                engel.append(metin)
+        kapali = set(o.get("kapali_no", []))
+        for i, r in eski.items():
+            simdi = set(yerler.get(i, {}))
+            if simdi - set(r["slotlar"]):       # eşya başka slota taşınmış, eski yeri artık onun değil
+                continue
+            for n, a in r["slotlar"].items():
+                if n in kapali and n not in simdi:
+                    ekle(i, n, a)
+        return tahmini, engel
 
     # ------------------------------------------------------------ yanlış hesaba yazılmış kayıtlar
     def supheliler(self):
@@ -252,6 +307,13 @@ class Veri:
         self.yaz("UPDATE kayit SET hesap_id=? WHERE id=?", hesap_id, kayit_id)
         self.agirlik_ogren(k[0]["agirlik"], hesap_id)
 
+    def sifirla(self):
+        """Tüm kayıtları siler; hesap, eşya adı, fiyat ve ayarlar kalır. Önce yedek alır, yolunu döner."""
+        with self.kilit:
+            yol = self.yedekle("sifirlama-oncesi")
+            self.yaz("DELETE FROM kayit")
+        return yol
+
     def esya_sil(self, i):
         r = self.q("SELECT * FROM esya WHERE id=?", i)
         if r and r[0]["ad"]:
@@ -267,6 +329,34 @@ class Veri:
 
     def stok(self, kayit_id):
         return {r["esya_id"]: r["adet"] for r in self.q("SELECT * FROM stok WHERE kayit_id=?", kayit_id)}
+
+    def stok_tam(self, kayit_id):
+        return {r["esya_id"]: {"adet": r["adet"], "tahmini": r["tahmini"],
+                               "slotlar": {int(n): a for n, a in json.loads(r["slotlar"] or "{}").items()}}
+                for r in self.q("SELECT * FROM stok WHERE kayit_id=?", kayit_id)}
+
+    def hareket(self, hesap_id, kayitlar):
+        """Ardışık kayıtlar arasında azalan (satılan) ve artan (düşen) adetler: {eşya: [azalan, artan]}.
+        Tahmini ve üstü kapalı olduğu için görünmeyen eşyalar, yeniden görülene dek beklenir."""
+        adlar = {r["id"]: r["ad"] for r in self.q("SELECT id,ad FROM esya")}
+        stok = collections.defaultdict(dict)
+        for r in self.q("SELECT s.* FROM stok s JOIN kayit k ON k.id=s.kayit_id WHERE k.hesap_id=?", hesap_id):
+            stok[r["kayit_id"]][r["esya_id"]] = (r["adet"], r["tahmini"])
+        bilinen, out = None, collections.defaultdict(lambda: [0, 0])
+        for k in kayitlar:
+            s = stok[k["id"]]
+            if bilinen is None:
+                bilinen = {i: a for i, (a, _) in s.items()}
+                continue
+            for i in set(bilinen) | set(s):
+                a, tah = s.get(i, (0, 0))
+                gizli = i not in s and "kapalıydı" in k["uyari"] and adlar.get(i) and adlar[i] in k["uyari"]
+                if tah or gizli:
+                    continue
+                d = a - bilinen.get(i, 0)
+                out[i][d > 0] += abs(d)
+                bilinen[i] = a
+        return {i: v for i, v in out.items() if any(v)}
 
     # ------------------------------------------------------------ hesaplar
     def fiyatlar(self):
@@ -296,18 +386,32 @@ class Veri:
             bas = [k for k in ks if k["zaman"] <= t1] or ks[:1]
             b, s = bas[-1], son[-1]
             sb, ss = self.stok(b["id"]), self.stok(s["id"])
+            tah = {i for i, r in self.stok_tam(s["id"]).items() if r["tahmini"]}
             f = h["fiyat_sunucu"] or h["sunucu"]
             cf, dg, db_ = s["coin"] - b["coin"], deger(ss, f), deger(sb, f)
             satir = [{"id": i, "ad": self.esya_adi(i), "adet": ss.get(i, 0), "ilk": sb.get(i, 0),
+                      "tahmini": i in tah,
                       "fiyat": fy.get((i, f)), "deger": deger({i: ss.get(i, 0)}, f) if (i, f) in fy else None}
                      for i in sorted(set(ss) | set(sb)) if not esya[i]["yoksay"]]
-            out.append({"ad": h["ad"], "sunucu": h["sunucu"], "var": True, "fiyat_sunucu": f,
+            hrk = [{"id": i, "ad": self.esya_adi(i), "sat": x, "ek": y, "fiyat": fy.get((i, f)),
+                    "gelir": deger({i: x}, f) if (i, f) in fy else None}
+                   for i, (x, y) in self.hareket(h["id"], ks[ks.index(b):ks.index(s) + 1]).items()
+                   if esya[i]["ad"] and not esya[i]["yoksay"]]
+            hrk.sort(key=lambda r: (-(r["gelir"] or 0), -r["sat"], r["ad"]))
+            out.append({"ad": h["ad"], "sunucu": h["sunucu"], "var": True, "hesap": h["id"], "hareket": hrk, "fiyat_sunucu": f,
                         "ilk_zaman": b["zaman"], "son_zaman": s["zaman"], "ilk_coin": b["coin"], "son_coin": s["coin"],
                         "coin_fark": cf, "stok_deger": dg, "kar": cf + dg, "stok_degisim": dg - db_,
                         "karsilastir": {n: deger(ss, n) for n in SUNUCULAR},
                         "fiyatli": {n: sum((i, n) in fy for i in ss if not esya[i]["yoksay"]) for n in SUNUCULAR},
                         "cesit": sum(not esya[i]["yoksay"] for i in ss), "stok": satir})
         return {"zamanlar": zamanlar, "t1": t1, "t2": t2, "hesaplar": out}
+
+    def grafik(self):
+        """Grafik sekmesi: gün gün kazanç ve hesap başına coin seyri."""
+        g = self.gunluk()
+        return {"hesaplar": [{"id": t["id"], "ad": t["ad"]} for t in g["tablolar"]],
+                "gunler": [{"gun": p["gun"], "deger": p["deger"], "toplam": p["toplam"]} for p in g["pivot"][::-1]],
+                "seyir": [[[r["zaman"], r["coin"]] for r in t["kayitlar"][::-1]] for t in g["tablolar"]]}
 
     def gunluk(self):
         hs = self.q("SELECT * FROM hesap ORDER BY sunucu DESC, id")
@@ -349,6 +453,10 @@ class Veri:
         else:
             self.yaz("INSERT OR REPLACE INTO fiyat VALUES(?,?,?)", esya, sunucu, v)
         return v
+
+    def fiyat_hepsi(self, esya, deger):
+        """Aynı fiyatı üç sunucuya birden yazar."""
+        return [self.fiyat_yaz(esya, n, deger) for n in SUNUCULAR][0]
 
     def hesap_yaz(self, d):
         ad, sv = str(d.get("ad", "")).strip(), int(d["sunucu"])
@@ -415,6 +523,8 @@ class Veri:
                 h["stok_deger"], h["kar"], h["stok_degisim"], f"Luna{h['fiyat_sunucu']}"] for h in hs])
         sayfa("Günlük kazanç", ["Gün"] + g["hesaplar"] + ["Toplam"],
               [[z(p["gun"]).date()] + p["deger"] + [p["toplam"]] for p in g["pivot"]])
+        sayfa("Satışlar", ["Hesap", "Eşya", "Azalan (satılan)", "Artan (düşen)", "Satış fiyatı", "Tahmini gelir"],
+              [[h["ad"], r["ad"], r["sat"], r["ek"], r["fiyat"], r["gelir"]] for h in hs for r in h["hareket"]])
         for t in g["tablolar"]:
             sayfa(f"Luna{t['sunucu']} {t['ad']}", ["Tarih-saat", "Coin", "Fark", "Ağırlık", "Uyarı"],
                   [[z(r["zaman"]), r["coin"], r["fark"], r["agirlik"], r["uyari"]] for r in t["kayitlar"]])

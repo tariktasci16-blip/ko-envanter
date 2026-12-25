@@ -360,7 +360,7 @@ def pencere_oku(p, esyalar):
     x, y = R0
     coin = satir_oku(p.bolge(1037 - x, 380 - y, 92, 18, K), "0123456789,")
     agir = satir_oku(p.bolge(1037 - x, 360 - y, 92, 17, K), "0123456789./")
-    cik = {"coin": None, "agirlik": None, "esya": {}, "yeni": [], "sorun": [], "kapali": [],
+    cik = {"coin": None, "agirlik": None, "esya": {}, "yeni": [], "sorun": [], "kapali": [], "kapali_no": [], "yerler": {},
            "ham": {"coin": coin, "agirlik": agir, "slot": {}}}
     c = coin[0]
     if emin(coin) and c.replace(",", "").isdigit():
@@ -387,15 +387,18 @@ def pencere_oku(p, esyalar):
             _, i, adetli = sk[0]
             if ok:
                 cik["esya"][i] = cik["esya"].get(i, 0) + int(ad[0])
+                cik["yerler"].setdefault(i, {})[n] = int(ad[0])
             elif adetli or ad[0]:
-                cik["sorun"].append((i, yer))        # adet okunamadı
+                cik["sorun"].append((i, yer, n))        # adet okunamadı
             else:
                 cik["esya"][i] = cik["esya"].get(i, 0) + 1
+                cik["yerler"].setdefault(i, {})[n] = 1
         elif ustu_acik(sl) and (not sk or sk[0][0] < .75):
             # (resim, adet, adetli mi); adet None = sayı var ama okunamadı
-            cik["yeni"].append((sl, int(ad[0]) if ok else None if ad[0] else 1, bool(ad[0])))
+            cik["yeni"].append((sl, int(ad[0]) if ok else None if ad[0] else 1, bool(ad[0]), n))
         else:
             cik["kapali"].append(yer)
+            cik["kapali_no"].append(n)
     return cik
 
 

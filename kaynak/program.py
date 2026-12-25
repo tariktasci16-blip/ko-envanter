@@ -3,6 +3,7 @@ import base64
 import http.server
 import json
 import os
+import queue
 import secrets
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import numpy as np
 import ekran
 import guncelle
 import okuma
+import pencere
 import surum
 from veri import TUM_ADLAR, YOKSAY_HESAP, Hata, Veri, azami
 
@@ -45,6 +47,9 @@ class Program:
         self.kapandi = None                 # son pencerenin kapandığı an
         self.bekleyen, self.bekleyen_no = [], 0
         self.port = 0
+        self.isler, self.sonuclar, self.is_no = queue.Queue(), {}, 0
+        self.yardim_son = 0                 # yönetici yardımcısının son görüldüğü an
+        self.yardim_gerek = False
         self.guncel = guncelle.Guncelleyici(KLASOR, gunluge_yaz, self.v.yedekle, self.devret)
         self.aralik_kur(int(self.v.ayar("aralik", "0")))
 
@@ -60,12 +65,12 @@ class Program:
         onemsiz = {r["id"] for r in self.v.q("SELECT id FROM esya WHERE yoksay=1 OR ad=''")}
         fiyatli = {i for i, _ in self.v.fiyatlar()}
         for o in okumalar:
-            kalan, o["ikaz"] = [], []
+            kalan, o["belirsiz"] = [], []
             for s in o["sorun"]:
                 if isinstance(s, tuple):
-                    i, yer = s
+                    i, yer, n = s
                     if i not in onemsiz or i in fiyatli:
-                        kalan.append(f"{self.v.esya_adi(i)} adedi okunamadı ({yer})")
+                        o["belirsiz"].append((i, n, f"{self.v.esya_adi(i)} adedi okunamadı ({yer})"))
                 else:
                     kalan.append(s)
             o["sorun"] = kalan
@@ -81,11 +86,74 @@ class Program:
         self.bekleyen_no += 1
         return m
 
+    # ---------------------------------------------------------- simge durumundaki pencereler
+    def yardim_var(self):
+        return time.time() - self.yardim_son < 25
+
+    def pencere_isi(self, ad, p):
+        """Pencereyi açar/kapatır; oyun yönetici yetkisindeyse yardımcıya yaptırır."""
+        if not p["yonetici"] or pencere.yonetici_miyim():
+            return {"ac": pencere.ac, "kapat": pencere.kapat}[ad](p["h"])
+        if not self.yardim_var():
+            return False
+        self.is_no += 1
+        no, olay = self.is_no, threading.Event()
+        self.sonuclar[no] = [olay, False]
+        self.isler.put({"no": no, "is": ad, "h": p["h"]})
+        olay.wait(8)
+        return self.sonuclar.pop(no)[1]
+
+    def kucukleri_oku(self, kucukler):
+        """Küçültülmüş her oyun penceresini kısa süre açıp okur, hemen geri küçültür. (okumalar, mesajlar)"""
+        out, m = [], []
+        for p in kucukler:
+            if not self.pencere_isi("ac", p):
+                self.yardim_gerek = p["yonetici"]
+                m.append(("uyari", f"{p['ad']} simge durumunda ve açılamadı." + (
+                    " Aşağıdaki “İzin ver” düğmesiyle bir kez izin vermen gerekiyor." if p["yonetici"] else "")))
+                continue
+            self.yardim_gerek = False
+            try:
+                time.sleep(2.5)             # eski kare kalmasın; görüntü yenilensin
+                bitis = time.time() + 5
+                while True:
+                    im = ekran.pencere_resmi(pencere.alan(p["h"]))
+                    o = self.goruntuden([im]) if im is not None else []
+                    if any(r["coin"] is not None for r in o) or time.time() > bitis:
+                        break
+                    time.sleep(.6)
+            finally:
+                self.pencere_isi("kapat", p)
+            if o:
+                out += o
+            else:
+                m.append(("uyari", f"{p['ad']} açılıp bakıldı ama envanter görünmüyordu. Küçültmeden önce envanteri (I) açık bırak."))
+        return out, m
+
+    def acilista_izin(self):
+        """Daha önce izin verildiyse ve oyun yönetici yetkisiyle açıksa Windows onayını açılışta ister."""
+        if self.v.ayar("yardim", "0") == "1" and self.v.ayar("kucuk", "1") == "1" and not pencere.yonetici_miyim() \
+                and any(o["yonetici"] for o in pencere.oyunlar()):
+            try:
+                self.yardim_iste()
+            except Hata:
+                pass
+
+    def yardim_iste(self):
+        if self.yardim_var() or not ekran.WIN:
+            return
+        if not pencere.yardimci_baslat(self.port, TOKEN):
+            raise Hata("İzin verilmedi. Oyun simge durumundayken okunamaz; ekranda açıkken okuma çalışmaya devam eder.")
+        self.v.ayar_yaz("yardim", 1)
+        self.yardim_gerek = False
+
     def oku(self):
         if not self.okuyor.acquire(blocking=False):
             raise Hata("Bir okuma zaten sürüyor, birkaç saniye bekle.")
         try:
-            hatalar, en, resim = [], [], None
+            hatalar, en, resim, ek = [], [], None, []
+            test = os.environ.get("KO_TEST_GORUNTU")
+            kucukler = [p for p in pencere.oyunlar() if p["kucuk"]] if self.v.ayar("kucuk", "1") == "1" and not test else []
             siyah = False
             for ad, al in ekran.yontemler():
                 try:
@@ -110,15 +178,21 @@ class Program:
                 okuma.png_yaz(os.path.join(KLASOR, "son_goruntu.png"), resim)
             if hatalar:
                 gunluge_yaz(" | ".join(hatalar))
+            if kucukler:
+                yeni, ek = self.kucukleri_oku(kucukler)
+                gorulen = {(o["coin"], o["agirlik"]) for o in en}
+                en += [o for o in yeni if (o["coin"], o["agirlik"]) not in gorulen]
             if en:
-                m = self.kaydet(en)
+                m = self.kaydet(en) + ek
+            elif ek:
+                m = ek
             elif resim is None:
                 m = [("hata", "Ekran görüntüsü alınamadı (" + "; ".join(hatalar) + ").")]
             elif siyah and resim.max() < 12:
                 m = [("hata", "Ekran görüntüsü siyah geldi. Oyunu tam ekran yerine pencere modunda çalıştırıp yeniden dene.")]
             else:
                 m = [("hata", "Ekranda envanter penceresi bulunamadı. Envanteri (I) aç, üstünü başka pencere "
-                      "kapatmasın ve Parsec penceresi küçültülmüş olmasın.")]
+                      "kapatmasın.")]
         except Hata as e:
             m = [("hata", str(e))]
         except Exception as e:
@@ -176,6 +250,8 @@ class Program:
             if d.get("pencere"):
                 self.pencereler.add(str(d["pencere"]))
             return {"surum": surum.SURUM, "guncel": self.guncel.durum(),
+                    "yardim": {"gerek": self.yardim_gerek and not self.yardim_var(), "var": self.yardim_var(),
+                               "oto": v.ayar("yardim", "0") == "1", "kucuk": v.ayar("kucuk", "1") == "1"},
                     "bekleyen": self.bekleyen_no if self.bekleyen else 0,
                     "son": self.son, "aralik": self.aralik, "okuyor": self.okuyor.locked(),
                     "kalan": max(0, round(self.sonraki - time.time())) if self.sonraki else None, "klasor": KLASOR}
@@ -197,6 +273,32 @@ class Program:
         if ad == "guncelle":
             self.guncel.kur()
             return {}
+        if ad == "yardim_is":               # yönetici yardımcısı iş bekler
+            self.yardim_son = time.time()
+            try:
+                i = self.isler.get(timeout=10)
+            except queue.Empty:
+                i = {}
+            self.yardim_son = time.time()
+            return {**i, "surum": surum.SURUM}
+        if ad == "yardim_sonuc":
+            s = self.sonuclar.get(int(d["no"]))
+            if s:
+                s[1] = bool(d["sonuc"])
+                s[0].set()
+            return {}
+        if ad == "yardim_iste":
+            self.yardim_iste()
+            return {}
+        if ad == "ayar":
+            if d["ad"] not in ("yardim", "kucuk"):
+                raise Hata("Bilinmeyen ayar.")
+            v.ayar_yaz(d["ad"], int(bool(d["deger"])))
+            return {}
+        if ad == "grafik":
+            return v.grafik()
+        if ad == "fiyat_hepsi":
+            return {"fiyat": v.fiyat_hepsi(int(d["id"]), d["deger"])}
         if ad == "supheliler":
             return v.supheliler()
         if ad == "kayit_tasi":
@@ -205,6 +307,9 @@ class Program:
         if ad == "agirlik_unut":
             v.yaz("DELETE FROM hesap_agirlik WHERE azami=? AND hesap_id=?", str(d["azami"]), int(d["id"]))
             return {}
+        if ad == "sifirla":
+            with self.okuyor:               # süren okuma bitsin, araya kayıt girmesin
+                return {"yol": v.sifirla()}
         if ad == "esya_sil":
             v.esya_sil(int(d["id"]))
             return {}
@@ -220,7 +325,8 @@ class Program:
         if ad == "gunluk":
             return v.gunluk()
         if ad == "stok":
-            return [{"ad": v.esya_adi(i), "adet": a} for i, a in v.stok(int(d["id"])).items()]
+            return [{"id": i, "ad": v.esya_adi(i), "adet": r["adet"], "tahmini": r["tahmini"]}
+                    for i, r in v.stok_tam(int(d["id"])).items()]
         if ad == "kayit_sil":
             v.yaz("DELETE FROM kayit WHERE id=?", int(d["id"]))
             return {}
@@ -247,15 +353,14 @@ class Program:
         if ad == "yedek":
             return {"yol": v.yedekle()}
         if ad == "klasor":
-            if ekran.WIN:
-                os.startfile(KLASOR)
-            return {}
+            pencere.klasor_ac(KLASOR)
+            return {"yol": KLASOR}
         if ad == "dene":
             im = cv2.imdecode(np.frombuffer(base64.b64decode(d["resim"]), np.uint8), 1)
             if im is None:
                 raise Hata("Bu dosya resim olarak açılamadı. PNG ekran görüntüsü seç.")
             return [{"sunucu": o["sunucu"], "coin": o["coin"], "agirlik": o["agirlik"], "olcek": o["olcek"],
-                     "sorun": o["sorun"] + o["ikaz"], "kapali": o["kapali"], "yeni": len(o["yeni"]),
+                     "sorun": o["sorun"] + [b[2] for b in o["belirsiz"]], "kapali": o["kapali"], "yeni": len(o["yeni"]),
                      "esya": [{"ad": v.esya_adi(i), "adet": a} for i, a in o["esya"].items()]}
                     for o in self.goruntuden([im])]
         if ad == "kapandi":
@@ -268,6 +373,9 @@ class Program:
 def sunucu_yap(p, port=0):
     with open(os.path.join(okuma.KOK, "arayuz.html"), encoding="utf-8") as f:
         sayfa = f.read()
+    with open(os.path.join(okuma.KOK, "logo.svg"), encoding="utf-8") as f:
+        logo = f.read().strip()
+    sayfa = sayfa.replace("__IKON__", base64.b64encode(logo.encode()).decode()).replace("__LOGO__", logo)
 
     class Isle(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -357,6 +465,9 @@ def devral(p):
 
 def main():
     ekran.dpi_ayarla()
+    if len(sys.argv) == 4 and sys.argv[1] == "--yardimci":
+        pencere.yardimci(int(sys.argv[2]), sys.argv[3], surum.SURUM)
+        return
     os.makedirs(KLASOR, exist_ok=True)
     kilit = os.path.join(KLASOR, "calisiyor.json")
     try:                                    # zaten açıksa ikinci kopya başlatma
@@ -392,6 +503,7 @@ def main():
     threading.Thread(target=p.zamanlayici, daemon=True).start()
     threading.Thread(target=p.guncel.dongu, args=(p.kapan,), daemon=True).start()
     threading.Thread(target=guncelle.eskiyi_temizle, daemon=True).start()
+    threading.Thread(target=p.acilista_izin, daemon=True).start()
     url = f"http://127.0.0.1:{s.server_port}/{TOKEN}"
     if os.environ.get("KO_TEST_GORUNTU"):
         print(url, flush=True)

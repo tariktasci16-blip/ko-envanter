@@ -2,6 +2,7 @@
 
 Kullanıcı düğmeye basmadan hiçbir şey indirilmez. Hiçbir kişisel veri gönderilmez.
 """
+import glob
 import hashlib
 import json
 import os
@@ -140,12 +141,10 @@ class Guncelleyici:
 
 def degistir(yeni, hedef, baslat):
     """Çalışan exe'nin adı değiştirilebilir (silinemez). Yeni exe başlamazsa eskisi geri konur."""
-    eski, ara = hedef + ".eski", hedef + ".yeni"
+    eski, ara = f"{hedef}.{int(time.time())}.eski", hedef + ".yeni"
     try:
         import shutil
         shutil.copyfile(yeni, ara)          # önce aynı diske; takas yalnızca iki ad değişikliği olsun
-        if os.path.exists(eski):
-            os.remove(eski)
         os.replace(hedef, eski)
     except OSError as e:
         raise Hata(f"Exe'nin bulunduğu klasöre yazılamıyor ({os.path.dirname(hedef)}). Programı Masaüstü gibi bir "
@@ -171,13 +170,15 @@ def eskiyi_temizle():
     if not paketli():
         return
     for _ in range(30):
-        try:
-            os.remove(sys.executable + ".eski")
+        kalan = False
+        for y in glob.glob(glob.escape(sys.executable) + "*.eski"):
+            try:
+                os.remove(y)
+            except OSError:
+                kalan = True
+        if not kalan:
             return
-        except FileNotFoundError:
-            return
-        except OSError:
-            time.sleep(2)
+        time.sleep(2)
 
 
 def baslat(yol, devral):

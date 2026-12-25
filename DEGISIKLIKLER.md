@@ -1,6 +1,8 @@
-- Hesaplar artık sunucudan değil ağırlık sınırından tanınıyor; iki hesap aynı sunucuda olabilir.
-- Tanınmayan karakter tahminle kaydedilmiyor, bir kez soruluyor.
-- Yanlış hesaba yazılmış eski kayıtlar Hesaplar sekmesinde listeleniyor, taşınabiliyor.
-- Kılıç ve zırh gibi adetsiz eşyalar artık "adedi okunamadı" hatası vermiyor.
-- Sohbet penceresinin altında kalan slotlardan bozuk eşya eklenmiyor.
-- Program içinden güncelleme.
+- Yeni görünüm, logo ve eşya simgeleri.
+- Grafikler sekmesi: gün gün kazanç, coin seyri, en değerli stoklar.
+- Oyun ya da Parsec simge durumundaysa pencere birkaç saniye açılıp okunur, sonra geri küçültülür. Knight Online için bir kez Windows izni istenir.
+- Üstü kapalı slotlardaki eşyalar 0 sayılmaz, son bilinen adet "tahmini" olarak kullanılır.
+- Satış takibi: hangi eşyadan kaç adet azaldı, tahmini geliri ne.
+- Fiyatı üç sunucuya birden yazma.
+- Veri klasörü artık programın önünde açılır.
+- Uzun süredir görünmeyen hesaplar için uyarı verilmez.- Kayıtları sıfırla düğmesi (Hesaplar sekmesi): önce yedek alır; fiyatlar ve adlar kalır.

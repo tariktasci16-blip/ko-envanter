@@ -3,10 +3,12 @@
 KULLANIM
 - KO-Envanter.exe dosyasını aç. Windows "bilinmeyen yayımcı" uyarısı gösterebilir, çünkü exe imzalı değil.
 - İki oyunda da envanteri aç, üstleri kapanmasın. "Şimdi oku" düğmesine bas.
-- Program okurken yalnızca kendi penceresini kısa süre küçültür. Oyuna dokunmaz.
+- Program okurken kendi penceresini kısa süre küçültür. Oyuna tıklamaz, tuş göndermez.
+- Oyun ya da Parsec simge durumundaysa birkaç saniye açar, okur, geri küçültür. Envanteri açık bırakıp küçült.
+  Knight Online için Windows izni ister. Hesaplar sekmesinden kapatabilirsin.
 - Otomatik okuma için program açık kalmalı. Pencereyi kapatınca program da kapanır.
 - Program hesabı ağırlık sınırından tanır (1035.0/1170.0 yazısındaki 1170.0). Tanımadığı karakteri bir kez sorar.
-- Sohbet penceresi alt slotları kapatıyorsa oradaki eşyalar sayılmayabilir.
+- Sohbet penceresi alt slotları kapatıyorsa son bilinen adetler "tahmini" olarak kullanılır.
 - Emin olunamayan coin veya adlandırılmış eşya adedi varsa o hesap kaydedilmez, nedeni yazılır.
 
 GÜNCELLEME

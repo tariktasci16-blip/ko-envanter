@@ -53,6 +53,18 @@ def _gdi():
         return [np.ascontiguousarray(np.array(s.grab(m))[:, :, :3]) for m in s.monitors[1:]]
 
 
+def pencere_resmi(kutu):
+    """Ekranın (sol, üst, sağ, alt) parçası."""
+    import mss
+    with mss.mss() as s:
+        t = s.monitors[0]
+        x0, y0 = max(kutu[0], t["left"]), max(kutu[1], t["top"])
+        x1, y1 = min(kutu[2], t["left"] + t["width"]), min(kutu[3], t["top"] + t["height"])
+        if x1 - x0 < 100 or y1 - y0 < 100:
+            return None
+        return np.ascontiguousarray(np.array(s.grab({"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0}))[:, :, :3])
+
+
 def yontemler():
     """(ad, işlev) sırası: önce DXGI, olmazsa GDI."""
     d = os.environ.get("KO_TEST_GORUNTU")

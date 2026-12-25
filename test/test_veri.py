@@ -16,7 +16,7 @@ import veri
 
 def okuma(coin, agirlik, sunucu=4, **k):
     return {"coin": coin, "agirlik": agirlik, "sunucu": sunucu, "esya": {2: 10}, "yeni": [], "sorun": [],
-            "kapali": [], "ikaz": [], **k}
+            "kapali": [], "kapali_no": [], "yerler": {}, "belirsiz": [], **k}
 
 
 ESKI = """CREATE TABLE hesap(id INTEGER PRIMARY KEY, ad TEXT NOT NULL, sunucu INTEGER NOT NULL UNIQUE, fiyat_sunucu INTEGER);
@@ -73,6 +73,61 @@ class VeriTest(unittest.TestCase):
         v.kayit_tasi(20, v.hesap_yaz({"ad": "C", "sunucu": 5}))
         self.assertEqual(v.supheliler(), [])
         self.assertEqual(v.q("PRAGMA foreign_key_check"), [])
+
+    def hazir(self):
+        v = self.v = veri.Veri(self.k)
+        v.agirlik_ogren("1.0/1170.0", v.hesap_yaz({"ad": "A", "sunucu": 4}))
+        return v
+
+    def kaydet(self, saat, coin, yerler, **k):
+        esya = {i: sum(y.values()) for i, y in yerler.items()}
+        return self.v.okuma_isle([okuma(coin, "5.0/1170.0", esya=esya, yerler=yerler, **k)], f"2026-12-24 {saat}:00:00")[0]
+
+    def son(self):
+        r = self.v.stok_tam(self.v.q("SELECT max(id) m FROM kayit")[0]["m"])
+        return {i: (x["adet"], x["tahmini"]) for i, x in r.items()}
+
+    def test_kapali_slot_tahmini(self):
+        self.hazir()
+        self.kaydet(10, 1, {2: {0: 50, 5: 30}, 3: {7: 9}, 4: {8: 6}})
+        # 5 ve 7 kapalı: eski adetler; 4 numaralı eşya açık slottan kayboldu: gerçekten bitmiş
+        self.kaydet(11, 2, {2: {0: 45}}, kapali=["a", "b"], kapali_no=[5, 7])
+        self.assertEqual(self.son(), {2: (75, 1), 3: (9, 1)})
+        # kapalı kaldıkça tahmin sürer; 3 başka slotta göründüyse eski yeri sayılmaz
+        self.kaydet(12, 3, {2: {0: 45}, 3: {1: 8}}, kapali=["a", "b"], kapali_no=[5, 7])
+        self.assertEqual(self.son(), {2: (75, 1), 3: (8, 0)})
+        self.kaydet(13, 4, {2: {0: 45, 5: 10}, 3: {1: 8}})
+        self.assertEqual(self.son(), {2: (55, 0), 3: (8, 0)})
+        h = {r["id"]: (r["sat"], r["ek"]) for r in self.v.kazanc()["hesaplar"][0]["hareket"]}
+        self.assertEqual(h, {2: (25, 0), 3: (1, 0), 4: (6, 0)})
+
+    def test_sifirla(self):
+        v = self.hazir()
+        v.fiyat_yaz(2, 4, "5")
+        self.kaydet(10, 1, {2: {0: 5}})
+        yol = v.sifirla()
+        self.assertEqual([len(v.q(f"SELECT 1 FROM {t}")) for t in ("kayit", "stok", "hesap", "fiyat", "hesap_agirlik")], [0, 0, 1, 1, 1])
+        db = sqlite3.connect(yol)
+        self.assertEqual(db.execute("SELECT count(*) FROM kayit").fetchone()[0], 1)
+        db.close()
+
+    def test_okunamayan_adet(self):
+        self.hazir()
+        b = [(3, 7, "adet okunamadı")]
+        self.assertEqual(self.kaydet(10, 1, {2: {0: 5}}, belirsiz=b)[0][0], "hata")
+        self.kaydet(11, 1, {2: {0: 5}, 3: {7: 9}})
+        self.kaydet(12, 2, {2: {0: 5}}, belirsiz=b)
+        self.assertEqual(self.son(), {2: (5, 0), 3: (9, 1)})
+
+    def test_toplu_fiyat_ve_eski_hesap_uyarisi(self):
+        v = self.hazir()
+        v.fiyat_hepsi(2, "13.333")
+        self.assertEqual({x for (i, _), x in v.fiyatlar().items() if i == 2}, {13333})
+        self.kaydet(10, 1, {2: {0: 5}})
+        v.agirlik_ogren("1.0/2835.0", v.hesap_yaz({"ad": "B", "sunucu": 4}))
+        o = okuma(5, "1.0/2835.0")
+        self.assertTrue(any("görünmeyen" in m for _, m in v.okuma_isle([o], "2026-12-24 11:00:00")[0]))
+        self.assertFalse(any("görünmeyen" in m for _, m in v.okuma_isle([o], "2026-12-26 11:00:00")[0]))
 
     def test_kazanc_ve_gunluk(self):
         v = self.v = veri.Veri(self.k)
