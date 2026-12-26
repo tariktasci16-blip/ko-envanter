@@ -1,5 +1,2 @@
-- Program iki ana bölüme ayrıldı: Farm ve Pazar. Hesaplar ve ayarlar sağ üstte.
-- Farm: başlat ve bitir; ilk ve son coin, düşen eşyalar, giderler, net kazanç, dakikalık ve saatlik kazanç.
-- Giderler: Pot, Spirit of Genie, Genie Hammer ve istediğin diğerleri. Simgeye bağlanan malzemenin kullanılan adedini program sayar.
-- Slot karşılaştırması: hangi slot saatte ne kazandırıyor.
-- Farm raporları Excel dosyasında da var.
+- Farm raporunda "Paket ekledim": çantana koyduğun Genie, Hammer ya da Pot adedini yaz. Kazanç sayılmaz, kullanılan adet buna göre bulunur.
+- Yanlış yazılan paket "Geri al" ile silinir. Çantada yazdığından fazlası görünürse program uyarır.

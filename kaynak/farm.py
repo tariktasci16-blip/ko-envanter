@@ -120,14 +120,21 @@ class Farm:
         malzeme, gider, alinan = [], 0, 0
         for g in d["malzeme"]:
             el = a.get("gider", {}).get(str(g["id"]), {})
-            kul = g["az"] if el.get("kul") is None else el["kul"]
+            ek = [{**x, "bekliyor": x["zaman"] > son} for x in a.get("eklenen", {}).get(str(g["id"]), [])]
+            konan = sum(x["adet"] for x in ek if not x["bekliyor"])     # okumada henüz görülmeyen paket beklesin
+            # elle yazılan paket varsa: kullanılan = baştaki + konan - şimdiki
+            kul = max(0, konan + g["az"] - g["art"]) if ek else g["az"]
+            fazla = max(0, g["art"] - g["az"] - konan) if ek and el.get("kul") is None else 0
+            kul = kul if el.get("kul") is None else el["kul"]
             al = el.get("al")
+            if al is None and ek:                # konan paket kazanç değildir
+                al = 0
             if al is None:                       # envanterdeki fark + kullanılan = alınan
                 al = max(0, g["art"] - g["az"] + kul) if g["esya_id"] else 0
             m = g["maliyet"]
             gider += kul * (m or 0)
             alinan += al * (m or 0)
-            malzeme.append({**g, "kul": kul, "al": al, "elle": bool(el), "tutar": None if m is None else kul * m})
+            malzeme.append({**g, "kul": kul, "al": al, "eklenen": ek, "fazla": fazla, "elle": bool(el), "tutar": None if m is None else kul * m})
         t = [dt.datetime.strptime(x, BICIM) for x in (f["bas"], son)]
         dakika = a.get("dakika") or round((t[1] - t[0]).total_seconds() / 60, 1)
         fark = d["coin"][1] - d["coin"][0]
@@ -163,6 +170,19 @@ class Farm:
             a.setdefault("gider", {}).setdefault(str(int(d["no"])), {})[alan] = adet_oku(deger)
             if all(x is None for x in a["gider"][str(int(d["no"]))].values()):
                 del a["gider"][str(int(d["no"]))]
+        elif alan == "ekle":
+            adet, no = adet_oku(deger), int(d["no"])
+            if not adet:
+                raise Hata("Kaç adet eklediğini yaz, örneğin 10.")
+            if no not in {g["id"] for g in self.giderler() if g["esya_id"]}:
+                raise Hata("Önce Giderler sekmesinde bu malzemeyi çantadaki simgesine bağla.")
+            a.setdefault("eklenen", {}).setdefault(str(no), []).append({"adet": adet, "zaman": f["son"] or simdi()})
+        elif alan == "ekle_sil":
+            ek = a.get("eklenen", {}).get(str(int(d["no"])), [])
+            i = int(deger)
+            if not 0 <= i < len(ek) or ek[i]["zaman"] != d.get("zaman"):
+                raise Hata("Bu ekleme bulunamadı. Sayfayı yenileyip yeniden dene.")
+            ek.pop(i)
         elif alan in ("fiyat", "maliyet"):
             p, no = sayi(deger), int(d["no"])
             if f["son"]:                         # biten farmın kendi fiyatı değişir

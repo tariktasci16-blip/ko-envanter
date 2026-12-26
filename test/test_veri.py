@@ -185,6 +185,39 @@ class VeriTest(unittest.TestCase):
         v.sifirla()
         self.assertEqual(len(f.liste()["gecmis"]), 1)
 
+    def test_paket_ekleme(self):
+        v = self.hazir()
+        f = farm.Farm(v)
+        g = f.gider_yaz({"ad": "Genie paketi", "maliyet": "100", "esya_id": 5})
+        bagsiz = f.gider_yaz({"ad": "Bağsız", "maliyet": "1"})
+        m = lambda r: next(x for x in r["malzeme"] if x["id"] == g)
+        self.kaydet(10, 1000, {2: {0: 5}, 5: {1: 2}})
+        i = f.baslat(1, "", "2026-12-24 10:00:00")
+
+        def ekle(zaman, adet, no=g):
+            with mock.patch.object(farm, "simdi", lambda: zaman):
+                f.duzenle({"id": i, "alan": "ekle", "no": no, "deger": adet})
+        ekle("2026-12-24 10:30:00", "10")        # henüz okunmadı: hesaba girmez
+        r = f.liste()["aktif"][0]
+        self.assertEqual((m(r)["kul"], m(r)["al"], m(r)["eklenen"][0]["bekliyor"], r["net"]), (0, 0, True, 0))
+        self.kaydet(11, 1000, {2: {0: 5}, 5: {1: 11}})       # 2 + 10 - 1 kullanılan
+        r = f.liste()["aktif"][0]
+        self.assertEqual((m(r)["kul"], m(r)["al"], m(r)["fazla"], r["net"]), (1, 0, 0, -100))
+        self.kaydet(12, 1000, {2: {0: 5}, 5: {1: 20}})       # yazılmayan 10'luk paket daha
+        self.assertEqual(m(f.liste()["aktif"][0])["fazla"], 8)
+        for kotu in ("", "0", "abc"):
+            with self.assertRaises(veri.Hata):
+                ekle("2026-12-24 11:30:00", kotu)
+        with self.assertRaises(veri.Hata):
+            ekle("2026-12-24 11:30:00", "5", bagsiz)
+        f.bitir(i)
+        f.duzenle({"id": i, "alan": "ekle", "no": g, "deger": "10"})     # bittikten sonra da yazılabilir
+        r = f.liste()["gecmis"][0]
+        self.assertEqual((m(r)["kul"], m(r)["fazla"], r["net"]), (2, 0, -200))
+        z = m(r)["eklenen"][1]["zaman"]
+        f.duzenle({"id": i, "alan": "ekle_sil", "no": g, "deger": "1", "zaman": z})
+        self.assertEqual(len(m(f.liste()["gecmis"][0])["eklenen"]), 1)
+
     def test_yok_sayilan_eldeki_adet_dusmus_sayilmaz(self):
         v = self.hazir()
         f = farm.Farm(v)
