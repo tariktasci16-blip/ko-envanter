@@ -1,7 +1,7 @@
 """Farm raporu: başlangıç ve bitiş okuması arasında düşen eşya, gider ve dakikalık/saatlik kazanç.
 
 Net = coin farkı + düşen eşya - satılan eşya (parası zaten coinde) + farmda alınan malzeme (parası coinden çıktı)
-      - kullanılan malzeme. Biten farm kendi fiyat ve adetlerini saklar; sonraki fiyat değişikliği onu bozmaz."""
+      - kullanılan malzeme. Pazar komisyonu farmda düşülmez. Biten farm kendi fiyat ve adetlerini saklar; sonraki fiyat değişikliği onu bozmaz."""
 import datetime as dt
 import json
 
@@ -12,10 +12,6 @@ BICIM = "%Y-%m-%d %H:%M:%S"
 
 def simdi():
     return dt.datetime.now().strftime(BICIM)
-
-
-def net_deger(adet, fiyat):
-    return (adet * fiyat * (100 - KOMISYON) + 50) // 100
 
 
 def adet_oku(m):
@@ -111,10 +107,10 @@ class Farm:
         esya, dusen, satilan = [], 0, 0
         for e in d["esya"]:
             p = e["fiyat"]
-            e = {**e, "deger": None if p is None else net_deger(e["art"], p)}
+            e = {**e, "deger": None if p is None else e["art"] * p}
             if p is not None:
                 dusen += e["deger"]
-                satilan += 0 if tasi else net_deger(e["az"], p)
+                satilan += 0 if tasi else e["az"] * p
             esya.append(e)
         esya.sort(key=lambda e: (e["deger"] is not None, -(e["deger"] or 0), e["ad"]))
         malzeme, gider, alinan = [], 0, 0
@@ -144,7 +140,8 @@ class Farm:
                 "ilk_coin": d["coin"][0], "son_coin": d["coin"][1], "coin_fark": fark, "dusen": dusen, "satilan": satilan,
                 "alinan": alinan, "gider": gider, "net": net, "dk": round(net / dakika) if hiz else None,
                 "saat": round(net * 60 / dakika) if hiz else None, "esya": esya, "malzeme": malzeme, "uyari": d["uyari"],
-                "tasindi_mi": satilan > max(0, fark + alinan),       # coin bu kadar artmamış: satılmamış olabilir
+                # coin bu kadar artmamış: satılmamış olabilir (pazarda satılanın komisyonu payı bırakılır)
+                "tasindi_mi": satilan * (100 - KOMISYON) > 100 * max(0, fark + alinan),
                 "eksik": [e["ad"] for e in esya if e["fiyat"] is None and e["art"]] +
                          [m["ad"] for m in malzeme if m["maliyet"] is None and m["kul"]]}
 

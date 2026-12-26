@@ -163,11 +163,11 @@ class VeriTest(unittest.TestCase):
         self.kaydet(11, 10000, {2: {0: 15}, 5: {1: 300}})
         self.kaydet(12, 10850, {2: {0: 10}, 3: {2: 4}, 5: {1: 600}})
         r = f.liste()["aktif"][0]
-        self.assertEqual((r["coin_fark"], r["dusen"], r["satilan"], r["dakika"]), (850, 9700 + 388, 4850, 120))
+        self.assertEqual((r["coin_fark"], r["dusen"], r["satilan"], r["dakika"]), (850, 10000 + 400, 5000, 120))
         self.assertEqual((r["malzeme"][0]["kul"], r["malzeme"][0]["al"]), (200, 300))
         net = r["net"]
         self.assertTrue(r["tasindi_mi"])
-        self.assertEqual(net, 850 + 10088 - 4850 + 3000 - 2000)
+        self.assertEqual(net, 850 + 10400 - 5000 + 3000 - 2000)
         # gerçekte 300 içildiği elle yazılınca alınan da düzelir, net değişmez
         f.duzenle({"id": i, "alan": "kul", "no": pot["id"], "deger": "300"})
         r = f.liste()["aktif"][0]
@@ -180,7 +180,7 @@ class VeriTest(unittest.TestCase):
         f.duzenle({"id": i, "alan": "azalan", "deger": "tasi"})
         f.duzenle({"id": i, "alan": "dakika", "deger": "60"})
         r = f.liste()["gecmis"][0]
-        self.assertEqual((r["net"], r["saat"]), (net - 1000 + 4850, net - 1000 + 4850))
+        self.assertEqual((r["net"], r["saat"]), (net - 1000 + 5000, net - 1000 + 5000))
         self.assertTrue(os.path.getsize(v.excel(f.liste()["gecmis"])) > 0)
         v.sifirla()
         self.assertEqual(len(f.liste()["gecmis"]), 1)

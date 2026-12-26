@@ -1,2 +1,1 @@
-- Farm raporunda "Paket ekledim": çantana koyduğun Genie, Hammer ya da Pot adedini yaz. Kazanç sayılmaz, kullanılan adet buna göre bulunur.
-- Yanlış yazılan paket "Geri al" ile silinir. Çantada yazdığından fazlası görünürse program uyarır.
+- Farm hesabında %3 pazar komisyonu artık düşülmüyor; düşen eşya yazdığın satış fiyatıyla sayılır. Eski farm raporları da buna göre gösterilir. Pazar bölümünde komisyon eskisi gibi düşülür.
