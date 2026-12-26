@@ -1,0 +1,202 @@
+"""Farm raporu: başlangıç ve bitiş okuması arasında düşen eşya, gider ve dakikalık/saatlik kazanç.
+
+Net = coin farkı + düşen eşya - satılan eşya (parası zaten coinde) + farmda alınan malzeme (parası coinden çıktı)
+      - kullanılan malzeme. Biten farm kendi fiyat ve adetlerini saklar; sonraki fiyat değişikliği onu bozmaz."""
+import datetime as dt
+import json
+
+from veri import KOMISYON, Hata, sayi
+
+BICIM = "%Y-%m-%d %H:%M:%S"
+
+
+def simdi():
+    return dt.datetime.now().strftime(BICIM)
+
+
+def net_deger(adet, fiyat):
+    return (adet * fiyat * (100 - KOMISYON) + 50) // 100
+
+
+def adet_oku(m):
+    try:
+        return sayi(m)
+    except Hata:
+        raise Hata(f"“{m}” geçerli bir adet değil. Yalnızca rakam yaz.") from None
+
+
+class Farm:
+    def __init__(self, v):
+        self.v = v
+
+    # ------------------------------------------------------------ gider türleri
+    def giderler(self):
+        return self.v.q("SELECT * FROM gider ORDER BY id")
+
+    def gider_yaz(self, d):
+        v, ad, i = self.v, str(d.get("ad", "")).strip()[:60], d.get("id")
+        maliyet, esya = sayi(d.get("maliyet")), int(d["esya_id"]) if d.get("esya_id") else None
+        if not ad:
+            raise Hata("Giderin adını yaz, örneğin Pot.")
+        if v.q("SELECT 1 FROM gider WHERE ad=? COLLATE NOCASE AND id<>?", ad, i or 0):
+            raise Hata(f"“{ad}” zaten listede var.")
+        if esya:
+            r = v.q("SELECT yoksay FROM esya WHERE id=?", esya)
+            if not r:
+                raise Hata("Seçilen simge bulunamadı. Sayfayı yenileyip yeniden dene.")
+            b = v.q("SELECT id,ad FROM gider WHERE esya_id=?", esya)
+            if b and b[0]["id"] != i:
+                raise Hata(f"Bu simge “{b[0]['ad']}” giderine bağlı.")
+            if not b and r[0]["yoksay"]:         # şimdiye dek kaydedilmiyordu; ilk görülen adet başlangıç olsun
+                v.yaz("UPDATE esya SET izle=? WHERE id=?", simdi(), esya)
+        if i:
+            v.yaz("UPDATE gider SET ad=?,maliyet=?,esya_id=? WHERE id=?", ad, maliyet, esya, int(i))
+            return int(i)
+        return v.yaz("INSERT INTO gider(ad,maliyet,esya_id) VALUES(?,?,?)", ad, maliyet, esya).lastrowid
+
+    def gider_sil(self, i):
+        self.v.yaz("DELETE FROM gider WHERE id=?", i)
+
+    # ------------------------------------------------------------ farm kaydı
+    def bul(self, i):
+        r = self.v.q("SELECT f.*, h.ad hesap, h.sunucu, h.fiyat_sunucu FROM farm f JOIN hesap h ON h.id=f.hesap_id "
+                     "WHERE f.id=?", i)
+        if not r:
+            raise Hata("Farm kaydı bulunamadı. Sayfayı yenileyip yeniden dene.")
+        r[0]["veri"] = json.loads(r[0]["veri"])
+        return r[0]
+
+    def veri_yaz(self, f):
+        self.v.yaz("UPDATE farm SET veri=? WHERE id=?", json.dumps(f["veri"], ensure_ascii=False), f["id"])
+
+    def bos_mu(self, hesap_id):
+        if not self.v.q("SELECT 1 FROM hesap WHERE id=?", hesap_id):
+            raise Hata("Önce hesabı seç.")
+        if self.v.q("SELECT 1 FROM farm WHERE hesap_id=? AND son IS NULL", hesap_id):
+            raise Hata("Bu hesapta süren bir farm var. Önce onu bitir.")
+
+    def baslat(self, hesap_id, yer, zaman):
+        """Hesabın az önce okunmuş son kaydını başlangıç alır."""
+        self.bos_mu(hesap_id)
+        k = self.v.q("SELECT id FROM kayit WHERE hesap_id=? ORDER BY zaman DESC, id DESC LIMIT 1", hesap_id)
+        if not k:
+            raise Hata("Bu hesabın kaydı yok. Envanteri açıp yeniden dene.")
+        return self.v.yaz("INSERT INTO farm(hesap_id,yer,bas,bas_kayit) VALUES(?,?,?,?)", hesap_id,
+                          str(yer or "").strip()[:60], zaman, k[0]["id"]).lastrowid
+
+    def canli(self, f):
+        """Süren farmın şu ana dek okunan durumu; bitirirken saklanan da budur."""
+        v = self.v
+        ks = v.q("SELECT * FROM kayit WHERE hesap_id=? AND id>=? ORDER BY zaman, id", f["hesap_id"], f["bas_kayit"])
+        if not ks:
+            raise Hata("Bu farmın kayıtları silinmiş, rapor çıkarılamıyor. Farmı sil.")
+        es = {r["id"]: r for r in v.q("SELECT id,ad,yoksay,izle FROM esya")}
+        gider = self.giderler()
+        bagli = {g["esya_id"] for g in gider if g["esya_id"]}
+        hrk = v.hareket(f["hesap_id"], ks, {i: r["izle"] for i, r in es.items() if r["izle"] > f["bas"]})
+        fy, sunucu = v.fiyatlar(), f["fiyat_sunucu"] or f["sunucu"]
+        son = max(ks[-1]["zaman"], v.okunan.get(f["hesap_id"], ""), f["bas"])
+        return son, {
+            "coin": [ks[0]["coin"], ks[-1]["coin"]], "uyari": ks[-1]["uyari"],
+            "esya": [{"id": i, "ad": v.esya_adi(i), "az": az, "art": art, "fiyat": fy.get((i, sunucu))}
+                     for i, (az, art) in hrk.items() if i not in bagli and not es[i]["yoksay"]],
+            "malzeme": [{"id": g["id"], "ad": g["ad"], "maliyet": g["maliyet"], "esya_id": g["esya_id"],
+                         "az": hrk.get(g["esya_id"], (0, 0))[0], "art": hrk.get(g["esya_id"], (0, 0))[1]} for g in gider]}
+
+    def rapor(self, f):
+        a = f["veri"]
+        r = {k: f[k] for k in ("id", "hesap", "hesap_id", "yer", "bas", "son")}
+        son, d = (f["son"], a["durum"]) if f["son"] else self.canli(f)
+        tasi = a.get("azalan") == "tasi"
+        esya, dusen, satilan = [], 0, 0
+        for e in d["esya"]:
+            p = e["fiyat"]
+            e = {**e, "deger": None if p is None else net_deger(e["art"], p)}
+            if p is not None:
+                dusen += e["deger"]
+                satilan += 0 if tasi else net_deger(e["az"], p)
+            esya.append(e)
+        esya.sort(key=lambda e: (e["deger"] is not None, -(e["deger"] or 0), e["ad"]))
+        malzeme, gider, alinan = [], 0, 0
+        for g in d["malzeme"]:
+            el = a.get("gider", {}).get(str(g["id"]), {})
+            kul = g["az"] if el.get("kul") is None else el["kul"]
+            al = el.get("al")
+            if al is None:                       # envanterdeki fark + kullanılan = alınan
+                al = max(0, g["art"] - g["az"] + kul) if g["esya_id"] else 0
+            m = g["maliyet"]
+            gider += kul * (m or 0)
+            alinan += al * (m or 0)
+            malzeme.append({**g, "kul": kul, "al": al, "elle": bool(el), "tutar": None if m is None else kul * m})
+        t = [dt.datetime.strptime(x, BICIM) for x in (f["bas"], son)]
+        dakika = a.get("dakika") or round((t[1] - t[0]).total_seconds() / 60, 1)
+        fark = d["coin"][1] - d["coin"][0]
+        net = fark + dusen - satilan + alinan - gider
+        hiz = dakika >= 1
+        return {**r, "okuma": son, "dakika": dakika, "dakika_elle": bool(a.get("dakika")), "azalan": "tasi" if tasi else "sat",
+                "ilk_coin": d["coin"][0], "son_coin": d["coin"][1], "coin_fark": fark, "dusen": dusen, "satilan": satilan,
+                "alinan": alinan, "gider": gider, "net": net, "dk": round(net / dakika) if hiz else None,
+                "saat": round(net * 60 / dakika) if hiz else None, "esya": esya, "malzeme": malzeme, "uyari": d["uyari"],
+                "tasindi_mi": satilan > max(0, fark + alinan),       # coin bu kadar artmamış: satılmamış olabilir
+                "eksik": [e["ad"] for e in esya if e["fiyat"] is None and e["art"]] +
+                         [m["ad"] for m in malzeme if m["maliyet"] is None and m["kul"]]}
+
+    def bitir(self, i):
+        f = self.bul(i)
+        if f["son"]:
+            raise Hata("Bu farm zaten bitmiş.")
+        son, f["veri"]["durum"] = self.canli(f)
+        with self.v.kilit:
+            self.veri_yaz(f)
+            self.v.yaz("UPDATE farm SET son=? WHERE id=?", son, i)
+
+    def duzenle(self, d):
+        f = self.bul(int(d["id"]))
+        a, alan, deger = f["veri"], d["alan"], d.get("deger")
+        if alan == "yer":
+            return self.v.yaz("UPDATE farm SET yer=? WHERE id=?", str(deger or "").strip()[:60], f["id"])
+        if alan == "azalan":
+            a["azalan"] = "tasi" if deger == "tasi" else "sat"
+        elif alan == "dakika":
+            a["dakika"] = adet_oku(deger) or None
+        elif alan in ("kul", "al"):
+            a.setdefault("gider", {}).setdefault(str(int(d["no"])), {})[alan] = adet_oku(deger)
+            if all(x is None for x in a["gider"][str(int(d["no"]))].values()):
+                del a["gider"][str(int(d["no"]))]
+        elif alan in ("fiyat", "maliyet"):
+            p, no = sayi(deger), int(d["no"])
+            if f["son"]:                         # biten farmın kendi fiyatı değişir
+                for x in a["durum"]["esya" if alan == "fiyat" else "malzeme"]:
+                    if x["id"] == no:
+                        x[alan] = p
+            elif alan == "maliyet":
+                self.v.yaz("UPDATE gider SET maliyet=? WHERE id=?", p, no)
+            else:
+                self.v.fiyat_yaz(no, f["fiyat_sunucu"] or f["sunucu"], p)
+        else:
+            raise Hata("Bilinmeyen alan.")
+        self.veri_yaz(f)
+
+    def sil(self, i):
+        self.v.yaz("DELETE FROM farm WHERE id=?", i)
+
+    def liste(self):
+        out, bozuk = [], []
+        for r in self.v.q("SELECT id FROM farm ORDER BY bas DESC, id DESC"):
+            f = self.bul(r["id"])
+            try:
+                out.append(self.rapor(f))
+            except Hata as e:
+                bozuk.append({"id": f["id"], "hesap": f["hesap"], "bas": f["bas"], "hata": str(e)})
+        yer = {}
+        for r in out:
+            if r["son"] and r["dakika"] >= 1:
+                y = yer.setdefault((r["yer"] or "Adsız slot").casefold(), {"yer": r["yer"] or "Adsız slot", "say": 0, "dakika": 0, "net": 0})
+                y["say"] += 1
+                y["dakika"] = round(y["dakika"] + r["dakika"], 1)
+                y["net"] += r["net"]
+        for y in yer.values():
+            y["saat"] = round(y["net"] * 60 / y["dakika"])
+        return {"aktif": [r for r in out if not r["son"]], "gecmis": [r for r in out if r["son"]], "bozuk": bozuk,
+                "slotlar": sorted(yer.values(), key=lambda y: -y["saat"]), "giderler": self.giderler(),
+                "hesaplar": self.v.hesaplar()["hesaplar"]}

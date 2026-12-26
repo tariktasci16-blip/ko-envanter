@@ -1,1 +1,5 @@
-- Gün gün kazanç: ilk günün (ya da sıfırlama yapılan günün) kazancı artık boş kalmaz, o günün ilk kaydından itibaren hesaplanır.
+- Program iki ana bölüme ayrıldı: Farm ve Pazar. Hesaplar ve ayarlar sağ üstte.
+- Farm: başlat ve bitir; ilk ve son coin, düşen eşyalar, giderler, net kazanç, dakikalık ve saatlik kazanç.
+- Giderler: Pot, Spirit of Genie, Genie Hammer ve istediğin diğerleri. Simgeye bağlanan malzemenin kullanılan adedini program sayar.
+- Slot karşılaştırması: hangi slot saatte ne kazandırıyor.
+- Farm raporları Excel dosyasında da var.

@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kaynak"))
+import farm
 import guncelle
 import surum
 import veri
@@ -143,6 +144,65 @@ class VeriTest(unittest.TestCase):
         self.assertTrue(os.path.getsize(v.excel()) > 0)
         v.okuma_isle([okuma(150, "5.0/1170.0")], "2026-12-24 12:00:00")
         self.assertEqual([p["toplam"] for p in v.gunluk()["pivot"]], [450, 50])
+
+    def test_farm(self):
+        v = self.hazir()
+        f = farm.Farm(v)
+        v.fiyat_yaz(2, 4, "1000")
+        v.fiyat_yaz(3, 4, "100")
+        pot, ruh, _ = f.giderler()
+        f.gider_yaz({"id": pot["id"], "ad": "Pot", "maliyet": "10", "esya_id": 5})
+        f.gider_yaz({"id": ruh["id"], "ad": "Spirit", "maliyet": "500"})
+        with self.assertRaises(veri.Hata):
+            f.gider_yaz({"ad": "Mana", "esya_id": 5})
+        self.kaydet(10, 10000, {2: {0: 5}, 5: {1: 500}})
+        i = f.baslat(1, "Harpy", "2026-12-24 10:00:00")
+        with self.assertRaises(veri.Hata):
+            f.bos_mu(1)
+        # 10 tane 2 düştü, 5'i satıldı (4.850 coin), 200 pot içildi; sonra 400 pot alındı (4.000 coin), 100'ü içildi
+        self.kaydet(11, 10000, {2: {0: 15}, 5: {1: 300}})
+        self.kaydet(12, 10850, {2: {0: 10}, 3: {2: 4}, 5: {1: 600}})
+        r = f.liste()["aktif"][0]
+        self.assertEqual((r["coin_fark"], r["dusen"], r["satilan"], r["dakika"]), (850, 9700 + 388, 4850, 120))
+        self.assertEqual((r["malzeme"][0]["kul"], r["malzeme"][0]["al"]), (200, 300))
+        net = r["net"]
+        self.assertTrue(r["tasindi_mi"])
+        self.assertEqual(net, 850 + 10088 - 4850 + 3000 - 2000)
+        # gerçekte 300 içildiği elle yazılınca alınan da düzelir, net değişmez
+        f.duzenle({"id": i, "alan": "kul", "no": pot["id"], "deger": "300"})
+        r = f.liste()["aktif"][0]
+        self.assertEqual((r["malzeme"][0]["al"], r["gider"], r["net"]), (400, 3000, net))
+        f.duzenle({"id": i, "alan": "kul", "no": ruh["id"], "deger": "2"})
+        f.bitir(i)
+        v.fiyat_yaz(2, 4, "9999")                # biten farm eski fiyatıyla kalır
+        r = f.liste()["gecmis"][0]
+        self.assertEqual((r["net"], r["saat"], r["dk"]), (net - 1000, round((net - 1000) / 2), round((net - 1000) / 120)))
+        f.duzenle({"id": i, "alan": "azalan", "deger": "tasi"})
+        f.duzenle({"id": i, "alan": "dakika", "deger": "60"})
+        r = f.liste()["gecmis"][0]
+        self.assertEqual((r["net"], r["saat"]), (net - 1000 + 4850, net - 1000 + 4850))
+        self.assertTrue(os.path.getsize(v.excel(f.liste()["gecmis"])) > 0)
+        v.sifirla()
+        self.assertEqual(len(f.liste()["gecmis"]), 1)
+
+    def test_yok_sayilan_eldeki_adet_dusmus_sayilmaz(self):
+        v = self.hazir()
+        f = farm.Farm(v)
+        v.esya_yoksay(3, True)
+        v.esya_yoksay(5, True)
+        self.kaydet(10, 1, {2: {0: 5}, 3: {1: 40}, 5: {2: 500}})
+        f.baslat(1, "", "2026-12-24 10:00:00")
+        v.esya_yoksay(3, False)
+        f.gider_yaz({"ad": "Mana", "maliyet": "1", "esya_id": 5})
+        v.yaz("UPDATE esya SET izle='2026-12-24 10:30:00' WHERE izle<>''")
+        self.kaydet(11, 2, {2: {0: 5}, 3: {1: 45}, 5: {2: 480}})
+        self.kaydet(12, 3, {2: {0: 5}, 3: {1: 47}, 5: {2: 450}})
+        r = f.liste()["aktif"][0]
+        self.assertEqual([(e["id"], e["art"]) for e in r["esya"]], [(3, 2)])
+        self.assertEqual((r["malzeme"][-1]["kul"], r["malzeme"][-1]["al"]), (30, 0))
+        # adedi okunamayan gider kaydı engellemez, bitmiş de sayılmaz
+        self.kaydet(13, 4, {2: {0: 5}, 3: {1: 47}}, belirsiz=[(5, 9, "Aged Wine adedi okunamadı (1. sıra)")])
+        self.assertEqual(f.liste()["aktif"][0]["malzeme"][-1]["kul"], 30)
 
 
 class GuncelleTest(unittest.TestCase):

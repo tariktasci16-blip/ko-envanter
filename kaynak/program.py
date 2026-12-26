@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 import ekran
+import farm
 import guncelle
 import okuma
 import pencere
@@ -39,6 +40,7 @@ def gunluge_yaz(m):
 class Program:
     def __init__(self):
         self.v = Veri(KLASOR)
+        self.f = farm.Farm(self.v)
         self.okuyor = threading.Lock()
         self.son = {"zaman": None, "mesajlar": []}
         self.sonraki = None
@@ -62,7 +64,8 @@ class Program:
 
     def ikaz_ayir(self, okumalar):
         """Adı ve fiyatı girilmemiş ya da yok sayılan eşyanın okunamayan adedi sessizce atlanır."""
-        onemsiz = {r["id"] for r in self.v.q("SELECT id FROM esya WHERE yoksay=1 OR ad=''")}
+        onemsiz = {r["id"] for r in self.v.q("SELECT id FROM esya WHERE (yoksay=1 OR ad='') AND "
+                                               "id NOT IN (SELECT esya_id FROM gider WHERE esya_id IS NOT NULL)")}
         fiyatli = {i for i, _ in self.v.fiyatlar()}
         for o in okumalar:
             kalan, o["belirsiz"] = [], []
@@ -243,6 +246,29 @@ class Program:
         self.son = {"zaman": time.strftime("%Y-%m-%d %H:%M:%S"), "mesajlar": m}
         return self.son
 
+    # ---------------------------------------------------------- farm
+    def hesabi_oku(self, hesap):
+        """Envanterleri okur; istenen hesap okunamadıysa nedeniyle birlikte hata verir. Okuma anını döner."""
+        t = farm.simdi()
+        m = self.oku()["mesajlar"]
+        if self.v.okunan.get(hesap, "") < t:
+            ad = self.v.q("SELECT ad FROM hesap WHERE id=?", hesap)[0]["ad"]
+            raise Hata(f"{ad} envanteri okunamadı. " + " ".join(x for tur, x in m if tur != "iyi"))
+        return self.v.okunan[hesap]
+
+    def farm_baslat(self, d):
+        h = int(d.get("hesap") or 0)
+        self.f.bos_mu(h)
+        self.f.baslat(h, d.get("yer"), self.hesabi_oku(h))
+        return {"zaman": self.son["zaman"]}
+
+    def farm_bitir(self, d):
+        f = self.f.bul(int(d["id"]))
+        if not d.get("okumadan"):
+            self.hesabi_oku(f["hesap_id"])
+        self.f.bitir(f["id"])
+        return {"zaman": self.son["zaman"]}
+
     # ---------------------------------------------------------- arayüz çağrıları
     def api(self, ad, d):
         v = self.v
@@ -295,6 +321,23 @@ class Program:
                 raise Hata("Bilinmeyen ayar.")
             v.ayar_yaz(d["ad"], int(bool(d["deger"])))
             return {}
+        if ad == "farm":
+            return self.f.liste()
+        if ad == "farm_baslat":
+            return self.farm_baslat(d)
+        if ad == "farm_bitir":
+            return self.farm_bitir(d)
+        if ad == "farm_duzenle":
+            self.f.duzenle(d)
+            return {}
+        if ad == "farm_sil":
+            self.f.sil(int(d["id"]))
+            return {}
+        if ad == "gider_yaz":
+            return {"id": self.f.gider_yaz(d)}
+        if ad == "gider_sil":
+            self.f.gider_sil(int(d["id"]))
+            return {}
         if ad == "grafik":
             return v.grafik()
         if ad == "fiyat_hepsi":
@@ -339,7 +382,7 @@ class Program:
             v.yaz("UPDATE esya SET ad=? WHERE id=?", y, int(d["id"]))
             return {}
         if ad == "esya_yoksay":
-            v.yaz("UPDATE esya SET yoksay=? WHERE id=?", int(bool(d["deger"])), int(d["id"]))
+            v.esya_yoksay(int(d["id"]), bool(d["deger"]))
             return {}
         if ad == "fiyat":
             return {"fiyat": v.fiyat_yaz(int(d["id"]), int(d["sunucu"]), d["deger"])}
@@ -349,7 +392,8 @@ class Program:
             v.hesap_yaz(d)
             return {}
         if ad == "excel":
-            return {"yol": v.excel()}
+            f = self.f.liste()
+            return {"yol": v.excel(f["aktif"] + f["gecmis"])}
         if ad == "yedek":
             return {"yol": v.yedekle()}
         if ad == "klasor":
