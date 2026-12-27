@@ -27,6 +27,7 @@ ESIK_SIMGE_FARK = 0.05
 ESIK_SIMGE_ACIK = 0.96     # üstü açık slotta aynı eşya en az bu kadar benzer (yalnız rengi farklı parşömenler ~0,94)
 ESIK_SIMGE_ACIK_FARK = 0.02
 ESIK_KENAR = 0.57          # çerçevenin bir bölümü bundan sönükse slotun bir kısmı karartılmıştır
+ESIK_ISIM, ESIK_ISIM_BASKA = 0.90, 0.75      # karakter adı: üstü aynı, altı kesin başka; arası belirsiz
 ESIK_YAZI_ISIK = 0.4       # satırın en parlak yerine göre bundan sönük leke karakter sayılmaz
 
 
@@ -402,6 +403,65 @@ def sunucular(im, pencereler):
     return sonuc
 
 
+# ---------------------------------------------------------------- karakter adı
+KI = 3                     # ad resmi bu büyütmeyle saklanır
+ISIM_SOL, ISIM_SAG = (24., 75.), 236.       # can çubuğunun iki yan süsünün referans yeri
+ISIM_YER = (38., 45., 178, 14)              # "Lv70 Ad" yazısı
+
+
+def isim_oku(im, p):
+    """Oyunun sol üstündeki "Lv70 Ad" yazısından adın başladığı yerden sonrası (gri resim) ya da None.
+    Aynı ölçekte iki panel görünüyorsa hangisinin bu envantere ait olduğu bilinmez: None."""
+    s = (p.sx + p.sy) / 2
+    t = olcekle(sablon("isim_sol"), s)
+    h, w = t.shape[:2]
+    if im.shape[0] < h or im.shape[1] < w:
+        return None
+    m = cv2.matchTemplate(im, t, cv2.TM_CCOEFF_NORMED)
+    bul, ara = [], (ISIM_SAG - ISIM_SOL[0]) * s
+    for _ in range(8):
+        _, v, _, (x, y) = cv2.minMaxLoc(m)
+        if v < .55:
+            break
+        cv2.circle(m, (x, y), int(10 * s), -1, -1)
+        cx, cy = x + w / 2, y + h / 2
+        r = _yerel_ara(im, sablon("isim_sag"), cx + ara, cy, s, 5 * s)
+        if r[0] >= .8 and v + r[0] >= 1.5 and abs(r[1] - cx - ara) < 3 * s and cx < p.ox and cy < p.oy:
+            bul.append((cx, cy))
+    if len(bul) != 1:
+        return None
+    x, y, gen, yuk = ISIM_YER
+    b = Pencere(im, *bul[0], s, s, 1.).bolge(x - ISIM_SOL[0], y - ISIM_SOL[1], gen, yuk, KI)[:, :, 2]
+    dolu = b.max(0) > 120
+    bos = 0
+    for i in range(1, len(dolu)):               # "Lv70" ile ad arasındaki boşluk
+        bos = 0 if dolu[i] else bos + 1
+        if not bos and i > 14 * KI and not dolu[i - 3 * KI:i].any():
+            return b[:, i - 1:] if i < 45 * KI else None
+    return None
+
+
+def isim_kirp(serit):
+    """Saklanacak ad: arkasında boşluk görünen yazı; sonu belli değilse None."""
+    if serit is None:
+        return None
+    dolu = serit.max(0) > 120
+    for i in range(6 * KI, serit.shape[1] - 7 * KI):
+        if dolu[i - 1] and not dolu[i:i + 7 * KI].any():
+            return serit[:, :i + KI].copy()
+    return None
+
+
+def isim_benzer(serit, ad):
+    """(benzerlik, bitti mi): şeridin başı bu ada ne kadar benziyor ve arkasında başka harf var mı?"""
+    n = ad.shape[1]
+    if n + 3 * KI > serit.shape[1]:
+        return 0., False
+    a = cv2.copyMakeBorder(cv2.GaussianBlur(serit[:, :n], (0, 0), 1.2), 3, 3, 3, 3, cv2.BORDER_REPLICATE)
+    v = float(cv2.matchTemplate(a, cv2.GaussianBlur(ad, (0, 0), 1.2), cv2.TM_CCOEFF_NORMED).max())
+    return v, not (serit[:, n + 1:n + 4 * KI].max(0) > 120).any()
+
+
 # ---------------------------------------------------------------- hepsi
 def slot_resmi(p, n):
     s, r = n % SUTUN, n // SUTUN
@@ -482,6 +542,7 @@ def ekran_oku(im, esyalar):
     for p, no in zip(ps, sv):
         r = pencere_oku(p, esyalar)
         r["sunucu"] = no
+        r["isim"] = isim_oku(im, p)
         r["olcek"] = round(p.sx, 3)
         r["resim"] = p.bolge(-162, -24, 356, 250, 1)      # "bu kimin?" sorusunda gösterilir
         out.append(r)

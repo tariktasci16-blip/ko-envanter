@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS stok(kayit_id INTEGER REFERENCES kayit(id) ON DELETE 
 CREATE TABLE IF NOT EXISTS ayar(ad TEXT PRIMARY KEY, deger TEXT);
 CREATE TABLE IF NOT EXISTS hesap_agirlik(azami TEXT NOT NULL, hesap_id INTEGER NOT NULL,
   PRIMARY KEY(azami, hesap_id));
+CREATE TABLE IF NOT EXISTS hesap_isim(id INTEGER PRIMARY KEY, hesap_id INTEGER NOT NULL, resim BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS gider(id INTEGER PRIMARY KEY, ad TEXT NOT NULL, maliyet INTEGER,
   esya_id INTEGER REFERENCES esya(id) ON DELETE SET NULL);
 CREATE TABLE IF NOT EXISTS farm(id INTEGER PRIMARY KEY, hesap_id INTEGER NOT NULL REFERENCES hesap(id),
@@ -178,17 +179,47 @@ class Veri:
         return (r[0]["ad"] if r else "") or f"Adsız #{i}"
 
     def hesap_bul(self, o):
-        """Okunan envanterin hesabı: (hesap satırı | None, neden). Tahmin yürütmez."""
+        """Okunan envanterin hesabı: (hesap satırı | None, neden). Tahmin yürütmez.
+        Önce karakter adına bakar; ad okunamadıysa ağırlık sınırına. İkisi çelişirse sorulur."""
         az = azami(o["agirlik"])
+        idler = {r["hesap_id"] for r in self.q("SELECT hesap_id FROM hesap_agirlik WHERE azami=?", az)} if az else set()
+        isim, baska = self.isim_bul(o.get("isim"))
+        if isim is not None:
+            if idler and isim not in idler:
+                return None, "bilinmiyor"
+            h = self.q("SELECT * FROM hesap WHERE id=?", isim)
+            return (h[0], "") if h else (None, "yoksay")
         if az is None:
             return None, "agirlik"
-        idler = {r["hesap_id"] for r in self.q("SELECT hesap_id FROM hesap_agirlik WHERE azami=?", az)}
+        if idler and idler <= baska:            # sınır tutuyor ama ad başka: yeni bir karakter
+            return None, "bilinmiyor"
         if idler == {YOKSAY_HESAP}:
             return None, "yoksay"
         hs = [h for h in self.q("SELECT * FROM hesap") if h["id"] in idler]
         if len(hs) > 1:                     # aynı sınırlı iki karakter: sunucu ayırıyorsa onu kullan
             hs = [h for h in hs if h["sunucu"] == o["sunucu"]]
         return (hs[0], "") if len(hs) == 1 else (None, "bilinmiyor")
+
+    def isim_bul(self, serit):
+        """(adı tutan tek hesap | None, adı kesinlikle tutmayan hesaplar)"""
+        if serit is None:
+            return None, set()
+        puan = collections.defaultdict(list)
+        for r in self.q("SELECT * FROM hesap_isim"):
+            puan[r["hesap_id"]].append(okuma.isim_benzer(serit, cv2.imdecode(np.frombuffer(r["resim"], np.uint8), 0)))
+        ayni = sorted(((max(v for v, son in p if son), h) for h, p in puan.items() if any(son for _, son in p)), reverse=True)
+        baska = {h for h, p in puan.items() if all(v < okuma.ESIK_ISIM_BASKA for v, _ in p)}
+        if ayni and ayni[0][0] >= okuma.ESIK_ISIM and (len(ayni) < 2 or ayni[0][0] - ayni[1][0] >= .03):
+            return ayni[0][1], baska
+        return None, baska
+
+    def isim_ogren(self, serit, hesap_id, elle=False):
+        """Hesabın adını saklar: ilk okumada kendiliğinden, sonra yalnızca kullanıcı hesabı seçtiğinde."""
+        ad = okuma.isim_kirp(serit)
+        if ad is None or self.isim_bul(serit)[0] is not None or \
+                not elle and self.q("SELECT 1 FROM hesap_isim WHERE hesap_id=?", hesap_id):
+            return
+        self.yaz("INSERT INTO hesap_isim(hesap_id,resim) VALUES(?,?)", hesap_id, cv2.imencode(".png", ad)[1].tobytes())
 
     def agirlik_ogren(self, agirlik, hesap_id):
         if azami(agirlik):
@@ -220,6 +251,10 @@ class Veri:
                     mesaj.append(("uyari", f"{h['ad']}: bu hesabın envanteri ekranda iki kez göründü, ikincisi atlandı."))
                     continue
                 gorulen.add(h["id"])
+                if o.get("isim") is not None:
+                    self.isim_ogren(o["isim"], h["id"])
+                if azami(o["agirlik"]):         # adından tanındıysa yeni sınır sorulmadan öğrenilir
+                    self.agirlik_ogren(o["agirlik"], h["id"])
                 if o["sorun"]:
                     mesaj.append(("hata", f"{h['ad']}: kaydedilmedi. " + "; ".join(o["sorun"]) + "."))
                     continue
@@ -409,6 +444,8 @@ class Veri:
         ag = self.q("SELECT * FROM hesap_agirlik ORDER BY azami")
         for h in r:
             h["agirlik"] = [a["azami"] for a in ag if a["hesap_id"] == h["id"]]
+            h["isim"] = [base64.b64encode(a["resim"]).decode() for a in self.q(
+                "SELECT resim FROM hesap_isim WHERE hesap_id=? ORDER BY id", h["id"])]
         return {"hesaplar": r, "yoksay": [a["azami"] for a in ag if a["hesap_id"] == YOKSAY_HESAP]}
 
     def stok(self, kayit_id):

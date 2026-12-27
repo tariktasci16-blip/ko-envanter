@@ -449,6 +449,58 @@ class OkuyucuTest(unittest.TestCase):
         self.assertEqual(okuyucu.satir_oku(im, "0123456789,")[0], "567")
 
 
+class IsimTest(unittest.TestCase):
+    """Karakter adı: yazı() bir adı oyundaki gibi gri şeride çizer."""
+    def yazi(self, ad):
+        im = np.zeros((42, 434), np.uint8)
+        cv2.putText(im, ad, (2, 30), cv2.FONT_HERSHEY_SIMPLEX, .8, 235, 2)
+        return im
+
+    def test_panelden_ad(self):
+        im = np.full((400, 900, 3), 40, np.uint8)
+        x0, y0 = 60, 90                                   # sol süsün merkezi
+        for ad, dx in (("isim_sol", 0), ("isim_sag", 212)):
+            t = okuyucu.sablon(ad)
+            h, w = t.shape[:2]
+            im[y0 - h // 2:y0 - h // 2 + h, x0 + dx - w // 2:x0 + dx - w // 2 + w] = t
+        p = okuyucu.Pencere(im, 800., 300., 1., 1., 1.)
+        self.assertIsNone(okuyucu.isim_oku(im, p))        # yazı yok
+        cv2.putText(im, "Lv57", (x0 + 15, y0 - 19), cv2.FONT_HERSHEY_PLAIN, .8, (170, 235, 255))
+        cv2.putText(im, "Abcde", (x0 + 52, y0 - 19), cv2.FONT_HERSHEY_PLAIN, .8, (170, 235, 255))
+        s = okuyucu.isim_oku(im, p)
+        ad = okuyucu.isim_kirp(s)
+        v, bitti = okuyucu.isim_benzer(s, ad)
+        self.assertTrue(v > .98 and bitti)
+        self.assertIsNone(okuyucu.isim_oku(im, okuyucu.Pencere(im, 30., 300., 1., 1., 1.)))      # panel bu envanterin değil
+
+    def test_addan_hesap(self):
+        with tempfile.TemporaryDirectory() as k:
+            v = veri.Veri(k)
+            a, b = (v.hesap_yaz({"ad": x, "sunucu": 4}) for x in ("Kuzey", "KuzeyLi"))
+            v.agirlik_ogren("1/1170.0", a)
+            v.agirlik_ogren("1/1510.0", b)
+            n = iter(range(10, 60))
+            oku = lambda ad, sinir: v.okuma_isle([okuma(next(n), f"5.0/{sinir}" if sinir else None,
+                                                        isim=None if ad is None else self.yazi(ad))], f"2026-01-01 10:{next(n)}:00")[1]
+            son = lambda: v.q("SELECT hesap_id FROM kayit ORDER BY id DESC LIMIT 1")[0]["hesap_id"]
+            self.assertEqual((oku("Kuzey", "1170.0"), son()), ([], a))        # adlar ilk okumada öğrenilir
+            self.assertEqual((oku("KuzeyLi", "1510.0"), son()), ([], b))
+            self.assertEqual(len(v.q("SELECT * FROM hesap_isim")), 2)
+            self.assertEqual((oku("Kuzey", "1175.0"), son()), ([], a))        # seviye atladı: sorulmaz
+            self.assertEqual((oku(None, "1175.0"), son()), ([], a))
+            self.assertEqual((oku("KuzeyLi", None), son()), ([], b))          # ağırlık okunamasa da ad yeter
+            self.assertEqual(len(oku("Kuzey", "1510.0")), 1)                  # ad ile sınır çelişiyor: sorulur
+            self.assertEqual(len(oku("Bambaska", "1170.0")), 1)               # aynı sınırda yeni karakter: sorulur
+            self.assertEqual(len(v.q("SELECT * FROM kayit")), 5)
+            v.agirlik_ogren("1/1510.0", a)                                    # kullanıcı seçti: iki karakter aynı sınırda
+            self.assertEqual((oku("Kuzey", "1510.0"), son()), ([], a))
+            self.assertEqual((oku("KuzeyLi", "1510.0"), son()), ([], b))
+            v.isim_ogren(self.yazi("Bambaska"), veri.YOKSAY_HESAP, True)      # "hep atla" denen karakter
+            m, bek = v.okuma_isle([okuma(1, "5.0/99.0", isim=self.yazi("Bambaska"))], "2026-01-01 12:00:00", False)
+            self.assertEqual((m, bek), ([], []))
+            v.db.close()
+
+
 class ArkadaTest(unittest.TestCase):
     def test_arkada_kalan_pencere(self):
         import program

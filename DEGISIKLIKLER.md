@@ -1,1 +1,3 @@
+- Hesap artık oyunun sol üstündeki karakter adından tanınır. Seviye atlayınca ağırlık sınırı değişse de sorulmaz; iki karakterin sınırı aynı olsa da karışmaz. Ad ilk okumada kendiliğinden öğrenilir.
+- Farm bölümüne "Eşyalar" sekmesi eklendi: ad, fiyat ve "Yok say" için Pazar'a geçmek gerekmez. Yeni düşen adsız eşyanın adı doğrudan farm listesinde de yazılabilir.
 - Oyun ya da Parsec penceresi başka pencerenin arkasında kalsa da okunur. Parsec yerinden oynatılmadan okunur; oyun penceresi arkadaysa birkaç saniye öne alınıp eski yerine döndürülür (yönetici izni gerekir).

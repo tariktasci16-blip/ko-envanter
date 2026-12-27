@@ -273,9 +273,12 @@ class Program:
         o = self.bekleyen[int(d["i"])]
         if d.get("yoksay"):
             self.v.agirlik_ogren(o["agirlik"], YOKSAY_HESAP)
+            self.v.isim_ogren(o.get("isim"), YOKSAY_HESAP, True)
             m = [("bilgi", f"Ağırlık sınırı {azami(o['agirlik'])} olan karakter bundan sonra atlanacak.")]
         else:
-            self.v.agirlik_ogren(o["agirlik"], self.hesap_sec(d, o["sunucu"]))
+            h = self.hesap_sec(d, o["sunucu"])
+            self.v.isim_ogren(o.get("isim"), h, True)
+            self.v.agirlik_ogren(o["agirlik"], h)
             m, kalan = self.v.okuma_isle([o], eksik_uyar=False)
             if kalan:
                 raise Hata("Aynı ağırlık sınırında birden çok hesap var ve sunucuları da aynı; ayırt edilemiyor.")
@@ -387,6 +390,11 @@ class Program:
             return {}
         if ad == "agirlik_unut":
             v.yaz("DELETE FROM hesap_agirlik WHERE azami=? AND hesap_id=?", str(d["azami"]), int(d["id"]))
+            if int(d["id"]) == YOKSAY_HESAP:        # "Yeniden sor": adı da unutulmazsa yine atlanır
+                v.yaz("DELETE FROM hesap_isim WHERE hesap_id=?", YOKSAY_HESAP)
+            return {}
+        if ad == "isim_unut":
+            v.yaz("DELETE FROM hesap_isim WHERE hesap_id=?", int(d["id"]))
             return {}
         if ad == "sifirla":
             with self.okuyor:               # süren okuma bitsin, araya kayıt girmesin
