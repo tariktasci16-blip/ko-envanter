@@ -1,2 +1,1 @@
-- Farm raporunda her eşyanın yanında "Bankada" kutusu: bankaya koyduğun adedi yaz, satılmış sayılmaz ve kazançta kalır. Bankadan geri alınca kutuyu düzelt.
-- Tüm eşyalara birden uygulanan "sattım / bankaya koydum" seçimi kalktı; eski raporlardaki seçimin korunur.
+- Farm raporunda "Düşen" ve "Azalan" adetlerini elle düzeltebilirsin. Sonraki okumalarda sayılanlar yazdığının üstüne eklenir; kutuyu boşaltırsan yine program sayar.

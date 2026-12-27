@@ -108,8 +108,13 @@ class Farm:
         for e in d["esya"]:
             p = e["fiyat"]
             # bankadaki adet hâlâ kullanıcının: azalanın o kadarı satış değildir, azalandan fazlası da düşmüştür
-            b = a.get("banka", {}).get(str(e["id"]), e["az"] if tasi else 0)
-            e = {**e, "banka": b, "art": e["art"] + max(0, b - e["az"])}
+            # elle düzeltme fark olarak saklanır: sonraki okumalarda sayılanlar üstüne eklenir
+            el = a.get("duzelt", {}).get(str(e["id"]), {})
+            az = max(0, e["az"] + el.get("az", 0))
+            b = a.get("banka", {}).get(str(e["id"]), az if tasi else 0)
+            art = e["art"] + max(0, b - az)
+            e = {**e, "banka": b, "az": az, "art": max(0, art + el.get("art", 0)), "elle": sorted(el),
+                 "sayilan": {"az": e["az"], "art": art}}
             e = {**e, "deger": None if p is None else e["art"] * p}
             if p is not None:
                 dusen += e["deger"]
@@ -165,6 +170,17 @@ class Farm:
         if alan == "banka":
             adet = adet_oku(deger)
             a.setdefault("banka", {})[str(int(d["no"]))] = adet or 0
+        elif alan in ("art", "az"):
+            no, adet = str(int(d["no"])), adet_oku(deger)
+            e = next((x for x in self.rapor(f)["esya"] if str(x["id"]) == no), None)
+            if e is None:
+                raise Hata("Bu eşya raporda yok. Sayfayı yenileyip yeniden dene.")
+            el = a.setdefault("duzelt", {}).setdefault(no, {})
+            el.pop(alan, None)
+            if adet is not None and adet != e["sayilan"][alan]:
+                el[alan] = adet - e["sayilan"][alan]
+            if not el:
+                del a["duzelt"][no]
         elif alan == "dakika":
             a["dakika"] = adet_oku(deger) or None
         elif alan in ("kul", "al"):

@@ -245,6 +245,40 @@ class VeriTest(unittest.TestCase):
         f.veri_yaz(r)
         self.assertEqual(f.liste()["aktif"][0]["satilan"], 0)
 
+    def test_dusen_azalan_elle(self):
+        v = self.hazir()
+        f = farm.Farm(v)
+        v.fiyat_yaz(2, 4, "1000")
+        self.kaydet(10, 0, {2: {0: 1}})
+        i = f.baslat(1, "", "2026-12-24 10:00:00")
+        self.kaydet(11, 0, {2: {0: 5}})
+        self.kaydet(12, 0, {2: {0: 3}})          # 4 düştü, 2 azaldı
+
+        def yaz(alan, deger):
+            f.duzenle({"id": i, "alan": alan, "no": 2, "deger": deger})
+
+        def bak(tur="aktif"):
+            r = f.liste()[tur][0]
+            e = r["esya"][0]
+            return e["art"], e["az"], r["net"], e["elle"]
+        self.assertEqual(bak(), (4, 2, 2000, []))
+        yaz("az", "0")
+        yaz("art", "10")
+        self.assertEqual(bak(), (10, 0, 10000, ["art", "az"]))
+        self.kaydet(13, 0, {2: {0: 6}})          # 3 tane daha düştü: üstüne eklenir
+        self.assertEqual(bak(), (13, 0, 13000, ["art", "az"]))
+        yaz("art", "")
+        yaz("az", "")
+        self.assertEqual(bak(), (7, 2, 5000, []))
+        for kotu in (("art", "abc"), ("az", "-1x")):
+            with self.assertRaises(veri.Hata):
+                yaz(*kotu)
+        with self.assertRaises(veri.Hata):
+            f.duzenle({"id": i, "alan": "art", "no": 999, "deger": "1"})
+        f.bitir(i)
+        yaz("art", "6")
+        self.assertEqual(bak("gecmis"), (6, 2, 4000, ["art"]))
+
     def test_yok_sayilan_eldeki_adet_dusmus_sayilmaz(self):
         v = self.hazir()
         f = farm.Farm(v)
