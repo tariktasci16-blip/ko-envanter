@@ -223,7 +223,7 @@ class Veri:
                 for resim, adet, adetli, *yer in o["yeni"]:
                     # aynı okumada diğer pencerede eklenmiş olabilir
                     en = max(((okuma.simge_benzer(resim, r), i) for i, r, _ in self.simgeler()), default=(0, 0))
-                    if en[0] >= okuma.ESIK_SIMGE:
+                    if en[0] >= okuma.ESIK_SIMGE_ACIK:
                         i = en[1]
                     else:
                         i = self.db.execute("INSERT INTO esya(resim,adetli) VALUES(?,?)",

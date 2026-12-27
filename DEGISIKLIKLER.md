@@ -1,1 +1,3 @@
-- Farm raporunda "Düşen" ve "Azalan" adetlerini elle düzeltebilirsin. Sonraki okumalarda sayılanlar yazdığının üstüne eklenir; kutuyu boşaltırsan yine program sayar.
+- Yalnızca rengi farklı eşyalar artık karışmıyor (kırmızı Blessed Upgrade Scroll ile sarı Blessed Elemental Scroll gibi). Yeni ayrılan eşya bir kez "Adsız" olarak eklenir.
+- Parsec penceresinde coin satırının başındaki leke yüzünden "Coin okunamadı" denmesi düzeltildi.
+- Bilinen bir eşyaya biraz benzediği için atlanan eşyalar artık kaydediliyor.

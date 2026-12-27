@@ -10,7 +10,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kaynak"))
 import farm
+import cv2
 import guncelle
+import numpy as np
+import okuma as okuyucu
 import surum
 import veri
 
@@ -297,6 +300,41 @@ class VeriTest(unittest.TestCase):
         # adedi okunamayan gider kaydı engellemez, bitmiş de sayılmaz
         self.kaydet(13, 4, {2: {0: 5}, 3: {1: 47}}, belirsiz=[(5, 9, "Aged Wine adedi okunamadı (1. sıra)")])
         self.assertEqual(f.liste()["aktif"][0]["malzeme"][-1]["kul"], 30)
+
+
+class OkuyucuTest(unittest.TestCase):
+    def test_yalniz_rengi_farkli_simge(self):
+        """Biçimi aynı, rengi farklı iki parşömen ayrı eşyadır; aynı simge ikinci kez eklenmez."""
+        r = np.random.default_rng(1)
+        a = cv2.GaussianBlur(r.integers(0, 256, (43, 43, 3), np.uint8), (0, 0), 2)
+        a = cv2.normalize(a, None, 0, 255, cv2.NORM_MINMAX)
+        b = np.clip(a * .7 + .3 * cv2.normalize(a[::-1], None, 0, 255, cv2.NORM_MINMAX), 0, 255).astype(np.uint8)
+        self.assertTrue(okuyucu.ESIK_SIMGE < okuyucu.simge_benzer(a, b) < okuyucu.ESIK_SIMGE_ACIK)
+        with tempfile.TemporaryDirectory() as k:
+            v = veri.Veri(k)
+            v.agirlik_ogren("1.0/1170.0", v.hesap_yaz({"ad": "A", "sunucu": 4}))
+            once = len(v.simgeler())
+            for coin in (1, 2):
+                v.okuma_isle([okuma(coin, "5.0/1170.0", esya={}, yeni=[(a, 5, True, 0), (b, 1, True, 1)])],
+                             f"2026-12-24 1{coin}:00:00")
+            self.assertEqual(len(v.simgeler()), once + 2)
+            self.assertEqual(sorted(x["adet"] for x in v.stok_tam(2).values()), [1, 5])
+            v.db.close()
+
+    def test_coin_basindaki_leke(self):
+        g = {}
+        for f in os.listdir(os.path.join(okuyucu.KOK, "sablon", "yazi")):
+            g.setdefault(f.split("_")[0], okuyucu.parlak(okuyucu.png_oku(os.path.join(okuyucu.KOK, "sablon", "yazi", f))))
+        im = np.zeros((18 * okuyucu.K, 92 * okuyucu.K), np.uint8)
+        x = 40 * okuyucu.K
+        for c in "567":
+            t = g[c]
+            im[8:8 + t.shape[0], x:x + t.shape[1]] = np.maximum(im[8:8 + t.shape[0], x:x + t.shape[1]], t)
+            x += 7 * okuyucu.K
+        v = g["virgul"]
+        x = round(36.5 * okuyucu.K)                       # virgül biçiminde sönük leke
+        im[8:8 + v.shape[0], x:x + v.shape[1]] = np.maximum(im[8:8 + v.shape[0], x:x + v.shape[1]], (v * .2).astype(np.uint8))
+        self.assertEqual(okuyucu.satir_oku(im, "0123456789,")[0], "567")
 
 
 class GuncelleTest(unittest.TestCase):

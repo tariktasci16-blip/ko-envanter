@@ -24,6 +24,9 @@ ESIK_ADET_VAR = 0.72       # altı: slotta adet yazısı yok (kılıç, zırh gi
 ESIK_BITIS = 0.60          # bunun altı "burada rakam yok" demektir
 ESIK_SIMGE = 0.86
 ESIK_SIMGE_FARK = 0.05
+ESIK_SIMGE_ACIK = 0.96     # üstü açık slotta aynı eşya en az bu kadar benzer (yalnız rengi farklı parşömenler ~0,94)
+ESIK_SIMGE_ACIK_FARK = 0.02
+ESIK_YAZI_ISIK = 0.4       # satırın en parlak yerine göre bundan sönük leke karakter sayılmaz
 
 
 class OkumaHatasi(Exception):
@@ -232,11 +235,15 @@ def satir_oku(serit, izinli="0123456789"):
     a = yumusat(ham)
     n = a.shape[1]
     har = [c for c in g if c in izinli]
+    tepe = max(float(t.max()) for c in har for t in g[c])
     S = np.full((len(har), n), -1., np.float32)
     for i, c in enumerate(har):
         for t in g[c]:
             m = cv2.matchTemplate(a, t, cv2.TM_CCOEFF_NORMED)
             m[~np.isfinite(m)] = -1
+            cizgi = (t > .6 * t.max()).astype(np.float32)       # karakterin kendi çizgisindeki ortalama ışık
+            isik = cv2.matchTemplate(a.astype(np.float32), cizgi, cv2.TM_CCORR) / cizgi.sum()
+            m[isik < ESIK_YAZI_ISIK * a.max() * t[cizgi > 0].mean() / tepe] = -1
             S[i, :m.shape[1]] = np.maximum(S[i, :m.shape[1]], m.max(axis=0))
     f = np.zeros(n + 12 * K)
     iz = [None] * len(f)
@@ -383,7 +390,10 @@ def pencere_oku(p, esyalar):
             ad = ("", 0., 0.)
         ok = ad[1] >= ESIK_ADET and ad[2] >= ESIK_ADET_FARK and ad[0].isdigit() and ad[0][0] != "0"
         cik["ham"]["slot"][n] = (sk[:2], ad)
-        if sk and sk[0][0] >= ESIK_SIMGE and (len(sk) < 2 or sk[0][0] - sk[1][0] >= ESIK_SIMGE_FARK):
+        acik = ustu_acik(sl)
+        ayri = sk[0][0] - sk[1][0] if len(sk) > 1 else 1.
+        if sk and (sk[0][0] >= ESIK_SIMGE_ACIK and ayri >= ESIK_SIMGE_ACIK_FARK or
+                   not acik and sk[0][0] >= ESIK_SIMGE and ayri >= ESIK_SIMGE_FARK):
             _, i, adetli = sk[0]
             if ok:
                 cik["esya"][i] = cik["esya"].get(i, 0) + int(ad[0])
@@ -393,7 +403,7 @@ def pencere_oku(p, esyalar):
             else:
                 cik["esya"][i] = cik["esya"].get(i, 0) + 1
                 cik["yerler"].setdefault(i, {})[n] = 1
-        elif ustu_acik(sl) and (not sk or sk[0][0] < .75):
+        elif acik and (not sk or sk[0][0] < ESIK_SIMGE_ACIK):
             # (resim, adet, adetli mi); adet None = sayı var ama okunamadı
             cik["yeni"].append((sl, int(ad[0]) if ok else None if ad[0] else 1, bool(ad[0]), n))
         else:
