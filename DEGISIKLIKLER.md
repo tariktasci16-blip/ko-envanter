@@ -1,2 +1,2 @@
-- Farm giderlerinde "Kullanılan" sayısını elle yazınca sonraki azalmalar artık sayılmaya devam eder. Önceden yazılan sayı sabit kalıyor, Spirit of Genie düşse de artmıyordu.
-- Elle düzeltilen "Kullanılan" kutusunun kenarı turuncu olur; üzerine gelince programın kendi saydığı adet görünür, kutuyu boşaltınca ona döner.
+- Farmdaki düşen eşya listesine "Kaldır" düğmesi eklendi. Tüccara satılan çöp eşya listeden çıkar, sonraki okuma ve farmlarda da görünmez; parası coin farkında sayılmaya devam eder.
+- Kaldırılan eşya Pazar → Eşyalar ve fiyatlar'da "Yok say" işareti kaldırılarak geri getirilir.

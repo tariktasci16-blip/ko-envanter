@@ -196,6 +196,11 @@ class Farm:
                 el[alan] = adet - e["sayilan"][alan]
             if not el:
                 del a["duzelt"][no]
+        elif alan == "kaldir":                   # çöp eşya: satılınca parası zaten coin farkında
+            no = int(d["no"])
+            if not f["son"]:
+                return self.v.esya_yoksay(no, True)     # sonraki okuma ve farmlarda da çıkmaz
+            a["durum"]["esya"] = [x for x in a["durum"]["esya"] if x["id"] != no]
         elif alan == "dakika":
             a["dakika"] = adet_oku(deger) or None
         elif alan == "kul":

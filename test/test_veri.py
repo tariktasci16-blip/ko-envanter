@@ -253,6 +253,24 @@ class VeriTest(unittest.TestCase):
         f.duzenle({"id": i, "alan": "ekle_sil", "no": g, "deger": "1", "zaman": z})
         self.assertEqual(len(m(f.liste()["gecmis"][0])["eklenen"]), 1)
 
+    def test_cop_esya_kaldirma(self):
+        v = self.hazir()
+        f = farm.Farm(v)
+        self.kaydet(10, 1000, {2: {0: 5}})
+        i = f.baslat(1, "", "2026-12-24 10:00:00")
+        self.kaydet(11, 1000, {2: {0: 5}, 3: {1: 4}, 5: {2: 1}})
+        self.kaydet(12, 1600, {2: {0: 5}, 5: {2: 1}})     # 3 tüccara satıldı
+        net = f.liste()["aktif"][0]["net"]
+        f.duzenle({"id": i, "alan": "kaldir", "no": 3})
+        r = f.liste()["aktif"][0]
+        self.assertEqual(([e["id"] for e in r["esya"]], r["coin_fark"], r["net"]), ([5], 600, net))
+        self.kaydet(13, 1600, {2: {0: 5}, 3: {1: 2}, 5: {2: 1}})
+        self.assertEqual([e["id"] for e in f.liste()["aktif"][0]["esya"]], [5])
+        f.bitir(i)
+        f.duzenle({"id": i, "alan": "kaldir", "no": 5})   # biten raporda yalnız o rapordan çıkar
+        self.assertEqual(f.liste()["gecmis"][0]["esya"], [])
+        self.assertFalse(v.q("SELECT yoksay FROM esya WHERE id=5")[0]["yoksay"])
+
     def test_kullanilan_elle(self):
         v = self.hazir()
         f = farm.Farm(v)
