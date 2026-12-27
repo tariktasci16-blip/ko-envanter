@@ -65,6 +65,38 @@ def pencere_resmi(kutu):
         return np.ascontiguousarray(np.array(s.grab({"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0}))[:, :, :3])
 
 
+def arkadan(h, kutu):
+    """Önü kapalı pencerenin resmi, yerinden oynatmadan. Windows vermezse (yönetici yetkili oyun) None."""
+    from ctypes import wintypes as W
+    u, g = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+    u.GetDC.restype = g.CreateCompatibleDC.restype = W.HDC
+    u.GetDC.argtypes, u.ReleaseDC.argtypes = [W.HWND], [W.HWND, W.HDC]
+    g.CreateCompatibleDC.argtypes = g.DeleteDC.argtypes = [W.HDC]
+    g.CreateCompatibleBitmap.restype, g.CreateCompatibleBitmap.argtypes = W.HBITMAP, [W.HDC, ctypes.c_int, ctypes.c_int]
+    g.SelectObject.restype, g.SelectObject.argtypes = W.HGDIOBJ, [W.HDC, W.HGDIOBJ]
+    g.DeleteObject.argtypes = [W.HGDIOBJ]
+    g.GetDIBits.argtypes = [W.HDC, W.HBITMAP, W.UINT, W.UINT, ctypes.c_void_p, ctypes.c_void_p, W.UINT]
+    u.PrintWindow.argtypes = [W.HWND, W.HDC, W.UINT]
+    en, boy = kutu[2] - kutu[0], kutu[3] - kutu[1]
+    if en < 100 or boy < 100:
+        return None
+    dc = u.GetDC(None)
+    m, b = g.CreateCompatibleDC(dc), g.CreateCompatibleBitmap(dc, en, boy)
+    eski = g.SelectObject(m, b)
+    try:
+        tamam = u.PrintWindow(h, m, 2)          # 2: ekran kartıyla çizilen içerik de gelsin
+        g.SelectObject(m, eski)
+        a = np.zeros((boy, en, 4), np.uint8)
+        bas = np.array([40, en, -boy & 0xFFFFFFFF, 1 | 32 << 16, 0, 0, 0, 0, 0, 0], np.uint32)
+        if not tamam or not g.GetDIBits(dc, b, 0, boy, a.ctypes.data, bas.ctypes.data, 0) or a[:, :, :3].max() < 12:
+            return None
+        return np.ascontiguousarray(a[:, :, :3])
+    finally:
+        g.DeleteObject(b)
+        g.DeleteDC(m)
+        u.ReleaseDC(None, dc)
+
+
 def yontemler():
     """(ad, işlev) sırası: önce DXGI, olmazsa GDI."""
     d = os.environ.get("KO_TEST_GORUNTU")

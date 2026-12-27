@@ -1,6 +1,6 @@
-"""Oyun ve Parsec pencerelerini bulma, simge durumundan kısa süre açıp geri küçültme.
+"""Oyun ve Parsec pencerelerini bulma, simge durumundan ya da arkadan kısa süre öne alıp eski haline döndürme.
 
-Oyuna tıklama, tuş gönderme ya da bellek erişimi yoktur; yalnızca pencere açılır ve küçültülür.
+Oyuna tıklama, tuş gönderme ya da bellek erişimi yoktur; yalnızca pencerenin yeri değişir.
 Oyun yönetici yetkisiyle çalıştığında Windows bunu normal programlara yasaklar. O durumda aynı exe,
 kullanıcının onayıyla (UAC) "--yardimci" olarak ikinci kez başlar ve yalnızca bu işi yapar.
 """
@@ -29,6 +29,8 @@ if WIN:
     a.GetTokenInformation.argtypes = [W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD)]
     u.SetWindowPos.argtypes = [W.HWND, W.HWND] + [ctypes.c_int] * 4 + [W.UINT]
     u.ShowWindow.argtypes = [W.HWND, ctypes.c_int]
+    u.GetWindow.argtypes = [W.HWND, W.UINT]
+    u.GetWindow.restype = W.HWND
     for _f in ("IsIconic", "IsWindowVisible", "IsZoomed", "SetForegroundWindow"):
         getattr(u, _f).argtypes = [W.HWND]
     SAR = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
@@ -92,8 +94,38 @@ def _yerlesim(h):
     return y
 
 
+_ONCEKI = {}               # öne alınan pencere: hemen üstünde duran pencere
+
+
+def ortulu(h, haric=""):
+    """Pencerenin önünde başka bir pencere duruyor mu? Başlığı haric ile başlayanlar sayılmaz."""
+    x0, y0, x1, y1 = alan(h)
+    for o in _pencereler():                     # önden arkaya sıralı
+        if o == h:
+            return False
+        if u.IsIconic(o) or u.GetWindowLongW(W.HWND(o), -20) & 0x20:        # fareyi geçiren kaplama
+            continue
+        gizli, b = W.DWORD(), ctypes.create_unicode_buffer(200)
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(W.HWND(o), 14, ctypes.byref(gizli), 4)
+        u.GetWindowTextW(W.HWND(o), b, 200)
+        if gizli.value or haric and b.value.startswith(haric):
+            continue
+        a0, b0, a1, b1 = alan(o)
+        if min(x1, a1) - max(x0, a0) > 20 and min(y1, b1) - max(y0, b0) > 20:
+            return True
+    return False
+
+
 def ac(h):
-    """Küçültülmüş pencereyi açar ve öne koyar. Başaramazsa False (yetki yok)."""
+    """Küçültülmüş ya da arkada kalmış pencereyi öne koyar. Başaramazsa False (yetki yok)."""
+    if not u.IsIconic(h):
+        on = u.GetWindow(h, 3)
+        while on and not u.IsWindowVisible(on):
+            on = u.GetWindow(on, 3)
+        if not u.SetWindowPos(h, W.HWND(-1), 0, 0, 0, 0, 0x13):
+            return False
+        _ONCEKI[h] = on
+        return True
     tam = bool(_yerlesim(h).bayrak & 2)         # küçültülmeden önce ekranı kaplıyordu
     u.ShowWindow(h, 3 if tam else 4)
     for _ in range(20):
@@ -105,8 +137,11 @@ def ac(h):
 
 
 def kapat(h):
-    """ac() ile açılanı eski haline (simge durumu) döndürür."""
+    """ac() ile açılanı eski haline (simge durumu ya da arkadaki yeri) döndürür."""
     u.SetWindowPos(h, W.HWND(-2), 0, 0, 0, 0, 0x13)
+    if h in _ONCEKI:
+        on = _ONCEKI.pop(h)
+        return bool(not on or u.SetWindowPos(h, on, 0, 0, 0, 0, 0x13))
     u.ShowWindow(h, 7)
     return bool(u.IsIconic(h))
 

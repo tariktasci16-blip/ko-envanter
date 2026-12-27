@@ -111,13 +111,43 @@ class Program:
         olay.wait(8)
         return self.sonuclar.pop(no)[1]
 
+    def arkadakileri_oku(self, acik, en):
+        """Önü başka pencereyle kapalı oyunları okur: önce yerinden oynatmadan, Windows izin vermezse kısa süre
+        öne alarak. en: ekranın tümünden okunanlar. (tüm okumalar, mesajlar) döner."""
+        def tam(o):
+            return o["coin"] is not None and azami(o["agirlik"]) is not None
+        m = []
+        if sum(map(tam, en)) >= len(acik):
+            return en, m
+        for p in acik:
+            if not pencere.ortulu(p["h"], ekran.BASLIK):
+                continue
+            im = ekran.arkadan(p["h"], pencere.alan(p["h"]))
+            if im is None:
+                yeni, uy = self.kucukleri_oku([p])
+            else:
+                yeni, uy = self.goruntuden([im]), []
+                if not yeni:
+                    uy = [("uyari", f"{p['ad']} arkada kalmış, bakıldı ama envanteri açık değil. Envanteri (I) açık bırak.")]
+            m += uy
+            for o in filter(tam, yeni):
+                if any(tam(x) and azami(x["agirlik"]) == azami(o["agirlik"]) and
+                       (None in (x["sunucu"], o["sunucu"]) or x["sunucu"] == o["sunucu"]) for x in en):
+                    continue                    # zaten okunmuştu
+                yarim = [x for x in en if not tam(x)]
+                if yarim:                       # aynı envanterin önü kapalı hali
+                    en = [x for x in en if x is not yarim[0]]
+                en = en + [o]
+        return en, m
+
     def kucukleri_oku(self, kucukler):
-        """Küçültülmüş her oyun penceresini kısa süre açıp okur, hemen geri küçültür. (okumalar, mesajlar)"""
+        """Küçültülmüş ya da arkada kalmış her oyun penceresini kısa süre öne alıp okur, hemen eski haline
+        döndürür. (okumalar, mesajlar)"""
         out, m = [], []
         for p in kucukler:
             if not self.pencere_isi("ac", p):
                 self.yardim_gerek = p["yonetici"]
-                m.append(("uyari", f"{p['ad']} simge durumunda ve açılamadı." + (
+                m.append(("uyari", f"{p['ad']} {'simge durumunda ve açılamadı' if p['kucuk'] else 'arkada kalmış ve öne alınamadı'}." + (
                     " Aşağıdaki “İzin ver” düğmesiyle bir kez izin vermen gerekiyor." if p["yonetici"] else "")))
                 continue
             self.yardim_gerek = False
@@ -161,7 +191,8 @@ class Program:
         try:
             hatalar, en, resim, ek = [], [], None, []
             test = os.environ.get("KO_TEST_GORUNTU")
-            kucukler = [p for p in pencere.oyunlar() if p["kucuk"]] if self.v.ayar("kucuk", "1") == "1" and not test else []
+            oyunlar = pencere.oyunlar() if self.v.ayar("kucuk", "1") == "1" and not test else []
+            kucukler = [p for p in oyunlar if p["kucuk"]]
             siyah = False
             for ad, al in ekran.yontemler():
                 try:
@@ -186,8 +217,10 @@ class Program:
                 okuma.png_yaz(os.path.join(KLASOR, "son_goruntu.png"), resim)
             if hatalar:
                 gunluge_yaz(" | ".join(hatalar))
+            en, ek = self.arkadakileri_oku([p for p in oyunlar if not p["kucuk"]], en)
             if kucukler:
-                yeni, ek = self.kucukleri_oku(kucukler)
+                yeni, ek2 = self.kucukleri_oku(kucukler)
+                ek += ek2
                 gorulen = {(o["coin"], o["agirlik"]) for o in en}
                 en += [o for o in yeni if (o["coin"], o["agirlik"]) not in gorulen]
             if en:

@@ -449,6 +449,34 @@ class OkuyucuTest(unittest.TestCase):
         self.assertEqual(okuyucu.satir_oku(im, "0123456789,")[0], "567")
 
 
+class ArkadaTest(unittest.TestCase):
+    def test_arkada_kalan_pencere(self):
+        import program
+        o = lambda coin, ag, sv=None: {"coin": coin, "agirlik": ag, "sunucu": sv}
+        on, yarim, arka = o(5, "1/1505.0", 5), o(None, None), o(9, "1/1510.0", 4)
+        ps = [{"h": 1, "ad": "Oyun", "kucuk": False, "yonetici": True}, {"h": 2, "ad": "Parsec", "kucuk": False, "yonetici": False}]
+        p = mock.Mock(spec=program.Program)
+        p.goruntuden.return_value = [arka]
+        p.kucukleri_oku.return_value = ([arka], [])
+        with mock.patch.object(program.pencere, "ortulu", lambda h, _: h == 2), \
+                mock.patch.object(program.pencere, "alan", lambda h: (0, 0, 9, 9)), \
+                mock.patch.object(program.ekran, "arkadan", return_value=1) as resim:
+            bak = lambda en: program.Program.arkadakileri_oku(p, ps, en)
+            self.assertEqual(bak([on, yarim]), ([on, arka], []))       # yarım okuma yerine tamı geçer
+            self.assertEqual(bak([on]), ([on, arka], []))
+            self.assertEqual(bak([arka, yarim]), ([arka, yarim], []))  # aynı hesap iki kez yazılmaz
+            resim.reset_mock()
+            self.assertEqual(bak([on, arka]), ([on, arka], []))        # hepsi okunduysa pencereye bakılmaz
+            resim.assert_not_called()
+            p.kucukleri_oku.assert_not_called()
+            resim.return_value = None                                  # Windows resim vermedi: kısa süre öne alınır
+            self.assertEqual(bak([on, yarim]), ([on, arka], []))
+            p.kucukleri_oku.assert_called_once_with([ps[1]])
+            p.goruntuden.return_value, resim.return_value = [], 1
+            en, m = bak([on, yarim])
+            self.assertEqual((en, m[0][0]), ([on, yarim], "uyari"))
+
+
 class GuncelleTest(unittest.TestCase):
     def cevap(self, tag, veri_=b"MZ", **ek):
         a = {"name": guncelle.DOSYA, "size": len(veri_), "digest": "sha256:" + hashlib.sha256(veri_).hexdigest(),

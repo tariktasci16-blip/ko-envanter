@@ -1,2 +1,1 @@
-- Slotun bir bölümünün üstüne yarı saydam oyun penceresi (sohbet gibi) binince aynı eşya "yeni eşya" sanılıyor, asıl eşya da "azalan" görünüyordu. Artık aynı eşya olarak okunur.
-- Bu yüzden ikiye bölünmüş eşyalar açılışta kendiliğinden birleşir (önce yedek alınır); süren farmdaki yanlış "Azalan" ve "Düşen" sayıları düzelir.
+- Oyun ya da Parsec penceresi başka pencerenin arkasında kalsa da okunur. Parsec yerinden oynatılmadan okunur; oyun penceresi arkadaysa birkaç saniye öne alınıp eski yerine döndürülür (yönetici izni gerekir).
