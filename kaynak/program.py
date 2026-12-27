@@ -42,6 +42,7 @@ class Program:
         self.v = Veri(KLASOR)
         self.f = farm.Farm(self.v)
         self.f.sabitleri_cevir()
+        self.f.banka_cevir()
         self.okuyor = threading.Lock()
         self.son = {"zaman": None, "mesajlar": []}
         b = self.v.golgelileri_birlestir()

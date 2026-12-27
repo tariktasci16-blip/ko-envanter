@@ -327,6 +327,31 @@ class VeriTest(unittest.TestCase):
         f.veri_yaz(r)
         self.assertEqual(f.liste()["aktif"][0]["satilan"], 0)
 
+    def test_banka_dusen_ve_azalani_degistirmez(self):
+        v = self.hazir()
+        f = farm.Farm(v)
+        v.fiyat_yaz(2, 4, "1000")
+        self.kaydet(10, 0, {2: {0: 1}})
+        i = f.baslat(1, "", "2026-12-24 10:00:00")
+        self.kaydet(11, 0, {2: {0: 5}})
+        self.kaydet(12, 0, {2: {0: 3}})          # 4 düştü, 2 azaldı
+
+        def bak():
+            r = f.liste()["aktif"][0]
+            return r["esya"][0]["art"], r["esya"][0]["az"], r["net"]
+        self.assertEqual(bak(), (4, 2, 2000))
+        for adet, net in (("1", 3000), ("2", 4000), ("9", 4000), ("", 2000)):
+            f.duzenle({"id": i, "alan": "banka", "no": 2, "deger": adet})
+            self.assertEqual(bak(), (4, 2, net))
+        # eski sürüm: azalan 0, bankada 3 yazılınca düşen 4+3=7 görünüyordu, kullanıcı 5'e düzeltmiş (fark -2)
+        r = f.bul(i)
+        r["veri"] = {"banka": {"2": 3}, "duzelt": {"2": {"az": -2, "art": -2}}}
+        f.veri_yaz(r)
+        f.banka_cevir()
+        self.assertEqual(bak(), (5, 0, 5000))
+        f.banka_cevir()                          # ikinci açılış bir şey değiştirmez
+        self.assertEqual(bak(), (5, 0, 5000))
+
     def test_dusen_azalan_elle(self):
         v = self.hazir()
         f = farm.Farm(v)

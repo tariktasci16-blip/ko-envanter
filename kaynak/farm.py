@@ -66,6 +66,31 @@ class Farm:
                 except Hata:                     # kayıtları silinmiş farm ya da silinmiş malzeme
                     pass
 
+    def banka_cevir(self):
+        """2.4.0 ve öncesinde azalandan fazla banka adedi düşene ekleniyordu. Elle yazılmış düşen sayıları o
+        fazlalığın üstüne yazılmıştı; bir kez, ekranda görünen sayı aynı kalacak biçimde düzeltilir."""
+        if self.v.ayar("banka_ayri"):
+            return
+        for r in self.v.q("SELECT id FROM farm"):
+            f = self.bul(r["id"])
+            a, degisti = f["veri"], False
+            try:
+                esya = self.rapor(f)["esya"]
+            except Hata:                         # kayıtları silinmiş farm
+                continue
+            for e in esya:
+                el, fazla = a.get("duzelt", {}).get(str(e["id"]), {}), e["banka"] - e["az"]
+                if "art" in el and fazla > 0:
+                    el["art"] = max(0, e["sayilan"]["art"] + fazla + el["art"]) - e["sayilan"]["art"]
+                    degisti = True
+                    if not el["art"]:
+                        del el["art"]
+                    if not el:
+                        del a["duzelt"][str(e["id"])]
+            if degisti:
+                self.veri_yaz(f)
+        self.v.ayar_yaz("banka_ayri", "1")
+
     def bul(self, i):
         r = self.v.q("SELECT f.*, h.ad hesap, h.sunucu, h.fiyat_sunucu FROM farm f JOIN hesap h ON h.id=f.hesap_id "
                      "WHERE f.id=?", i)
@@ -119,14 +144,13 @@ class Farm:
         esya, dusen, satilan = [], 0, 0
         for e in d["esya"]:
             p = e["fiyat"]
-            # bankadaki adet hâlâ kullanıcının: azalanın o kadarı satış değildir, azalandan fazlası da düşmüştür
+            # bankadaki adet hâlâ kullanıcının: azalanın o kadarı satış değildir; düşen ve azalan sayısını değiştirmez
             # elle düzeltme fark olarak saklanır: sonraki okumalarda sayılanlar üstüne eklenir
             el = a.get("duzelt", {}).get(str(e["id"]), {})
             az = max(0, e["az"] + el.get("az", 0))
             b = a.get("banka", {}).get(str(e["id"]), az if tasi else 0)
-            art = e["art"] + max(0, b - az)
-            e = {**e, "banka": b, "az": az, "art": max(0, art + el.get("art", 0)), "elle": sorted(el),
-                 "sayilan": {"az": e["az"], "art": art}}
+            e = {**e, "banka": b, "az": az, "art": max(0, e["art"] + el.get("art", 0)), "elle": sorted(el),
+                 "sayilan": {"az": e["az"], "art": e["art"]}}
             e = {**e, "deger": None if p is None else e["art"] * p}
             if p is not None:
                 dusen += e["deger"]
