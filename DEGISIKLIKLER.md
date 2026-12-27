@@ -1,3 +1,2 @@
-- Yalnızca rengi farklı eşyalar artık karışmıyor (kırmızı Blessed Upgrade Scroll ile sarı Blessed Elemental Scroll gibi). Yeni ayrılan eşya bir kez "Adsız" olarak eklenir.
-- Parsec penceresinde coin satırının başındaki leke yüzünden "Coin okunamadı" denmesi düzeltildi.
-- Bilinen bir eşyaya biraz benzediği için atlanan eşyalar artık kaydediliyor.
+- Hesap gizleme: "Hesaplar ve ayarlar" bölümünde her hesabın yanında "Gizle" düğmesi var. Gizli hesap kazançta, günlük kayıtlarda, grafiklerde, farmda ve Excel'de görünmez, toplamlara katılmaz. Kayıtları silinmez, "Göster" ile geri gelir.
+- 2.2.4 ile gelen düzeltmeler de bu sürümde: kırmızı Blessed Upgrade Scroll ile sarı Blessed Elemental Scroll ayrı sayılır.

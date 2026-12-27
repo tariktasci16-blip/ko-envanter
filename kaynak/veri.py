@@ -22,7 +22,7 @@ TUM_ADLAR = [a for a in ILK_ADLAR if a] + ["Oak of Darkness", "Fragment of Rage"
 
 SEMA = """
 CREATE TABLE IF NOT EXISTS hesap(id INTEGER PRIMARY KEY, ad TEXT NOT NULL, sunucu INTEGER NOT NULL,
-  fiyat_sunucu INTEGER);
+  fiyat_sunucu INTEGER, gizli INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS esya(id INTEGER PRIMARY KEY, ad TEXT NOT NULL DEFAULT '', resim BLOB NOT NULL,
   adetli INTEGER NOT NULL DEFAULT 1, yoksay INTEGER NOT NULL DEFAULT 0, izle TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS fiyat(esya_id INTEGER REFERENCES esya(id) ON DELETE CASCADE, sunucu INTEGER,
@@ -83,13 +83,15 @@ class Veri:
         self.db = sqlite3.connect(self.yol, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         no = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if eski and no < 4:
+        if eski and no < 5:
             self.yedekle("guncelleme-oncesi")
             if no < 2:
                 self._surum2()
             if no < 3:
                 self._surum3()
-            self._surum4()
+            if no < 4:
+                self._surum4()
+            self._surum5()
         self.db.execute("PRAGMA foreign_keys=ON")
         with self.db:
             self.db.executescript(SEMA)
@@ -101,7 +103,16 @@ class Veri:
             if not self.db.execute("SELECT 1 FROM ayar WHERE ad='gider_kuruldu'").fetchone():
                 self.db.executemany("INSERT INTO gider(ad) VALUES(?)", [("Pot",), ("Spirit of Genie",), ("Genie Hammer",)])
                 self.db.execute("INSERT INTO ayar VALUES('gider_kuruldu','1')")
-            self.db.execute("PRAGMA user_version=4")
+            self.db.execute("PRAGMA user_version=5")
+
+    def _surum5(self):
+        """2.3.0: gizlenen hesap. Eski sürüme dönülüp yeniden güncellenmişse sütun zaten vardır."""
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            sutun = [r["name"] for r in self.db.execute("PRAGMA table_info(hesap)")]
+            if sutun and "gizli" not in sutun:
+                self.db.execute("ALTER TABLE hesap ADD COLUMN gizli INTEGER NOT NULL DEFAULT 0")
+            self.db.execute("PRAGMA user_version=5")
 
     def _surum4(self):
         """2.1.0: eşyanın izlenmeye başladığı an (yok say kalkınca ya da gidere bağlanınca)."""
@@ -267,7 +278,7 @@ class Veri:
             if eksik_uyar and not bekleyen:
                 # son bir günde kaydı olmayan (artık kullanılmayan) hesap için uyarı verme
                 sinir = (dt.datetime.fromisoformat(zaman) - dt.timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
-                yok = [h["ad"] for h in self.q("SELECT * FROM hesap WHERE id IN (SELECT hesap_id FROM kayit WHERE zaman>?)",
+                yok = [h["ad"] for h in self.q("SELECT * FROM hesap WHERE gizli=0 AND id IN (SELECT hesap_id FROM kayit WHERE zaman>?)",
                                                sinir) if h["id"] not in gorulen]
                 if yok:
                     mesaj.append(("bilgi", "Envanteri ekranda görünmeyen: " + ", ".join(yok) + "."))
@@ -350,7 +361,7 @@ class Veri:
         self.yaz("DELETE FROM esya WHERE id=?", i)
 
     def hesaplar(self):
-        r = self.q("SELECT * FROM hesap ORDER BY sunucu DESC, id")
+        r = self.q("SELECT * FROM hesap ORDER BY gizli, sunucu DESC, id")
         ag = self.q("SELECT * FROM hesap_agirlik ORDER BY azami")
         for h in r:
             h["agirlik"] = [a["azami"] for a in ag if a["hesap_id"] == h["id"]]
@@ -400,7 +411,8 @@ class Veri:
         return {(r["esya_id"], r["sunucu"]): r["fiyat"] for r in self.q("SELECT * FROM fiyat")}
 
     def kazanc(self, t1=None, t2=None):
-        zamanlar = [r["zaman"] for r in self.q("SELECT DISTINCT zaman FROM kayit ORDER BY zaman")]
+        zamanlar = [r["zaman"] for r in self.q("SELECT DISTINCT zaman FROM kayit WHERE hesap_id IN "
+                                               "(SELECT id FROM hesap WHERE gizli=0) ORDER BY zaman")]
         if not zamanlar:
             return {"zamanlar": [], "hesaplar": []}
         t1, t2 = t1 or zamanlar[0], t2 or zamanlar[-1]
@@ -414,7 +426,7 @@ class Veri:
             return (t * (100 - KOMISYON) + 50) // 100
 
         out = []
-        for h in self.q("SELECT * FROM hesap ORDER BY sunucu DESC, id"):
+        for h in self.q("SELECT * FROM hesap WHERE gizli=0 ORDER BY sunucu DESC, id"):
             ks = self.q("SELECT * FROM kayit WHERE hesap_id=? ORDER BY zaman, id", h["id"])
             son = [k for k in ks if k["zaman"] <= t2]
             if not son:
@@ -453,7 +465,7 @@ class Veri:
                 "seyir": [[[r["zaman"], r["coin"]] for r in t["kayitlar"][::-1]] for t in g["tablolar"]]}
 
     def gunluk(self):
-        hs = self.q("SELECT * FROM hesap ORDER BY sunucu DESC, id")
+        hs = self.q("SELECT * FROM hesap WHERE gizli=0 ORDER BY sunucu DESC, id")
         gunler, tablolar = {}, []
         for h in hs:
             ks = self.q("SELECT * FROM kayit WHERE hesap_id=? ORDER BY zaman, id", h["id"])
@@ -512,6 +524,12 @@ class Veri:
         else:
             return self.yaz("INSERT INTO hesap(ad,sunucu,fiyat_sunucu) VALUES(?,?,?)", ad, sv, fs).lastrowid
         return d["id"]
+
+    def hesap_gizle(self, i, deger):
+        """Gizli hesap hiçbir tabloda, toplamda ve Excel'de görünmez; kayıtları silinmez."""
+        if deger and self.q("SELECT 1 FROM farm WHERE hesap_id=? AND son IS NULL", i):
+            raise Hata("Bu hesapta süren bir farm var. Önce onu bitir, sonra gizle.")
+        self.yaz("UPDATE hesap SET gizli=? WHERE id=?", int(deger), i)
 
     # ------------------------------------------------------------ dışa aktarma
     def yedekle(self, ek=""):
@@ -580,7 +598,7 @@ class Veri:
         sayfa("Stok geçmişi", ["Tarih-saat", "Hesap", "Eşya", "Adet"],
               [[z(r["zaman"]), r["had"], r["ead"] or f"Adsız #{r['esya_id']}", r["adet"]] for r in self.q(
                   "SELECT k.zaman, h.ad had, e.ad ead, s.esya_id, s.adet FROM stok s JOIN kayit k ON k.id=s.kayit_id "
-                  "JOIN hesap h ON h.id=k.hesap_id JOIN esya e ON e.id=s.esya_id ORDER BY k.zaman DESC, h.ad, e.ad")])
+                  "JOIN hesap h ON h.id=k.hesap_id JOIN esya e ON e.id=s.esya_id WHERE h.gizli=0 ORDER BY k.zaman DESC, h.ad, e.ad")])
         sayfa("Fiyatlar", ["Eşya", "Luna3", "Luna4", "Luna5"],
               [[e["ad"] or f"Adsız #{e['id']}"] + [e["fiyat"][n] for n in SUNUCULAR]
                for e in self.esyalar() if not e["yoksay"]])

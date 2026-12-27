@@ -219,7 +219,8 @@ class Farm:
 
     def liste(self):
         out, bozuk = [], []
-        for r in self.v.q("SELECT id FROM farm ORDER BY bas DESC, id DESC"):
+        for r in self.v.q("SELECT f.id FROM farm f JOIN hesap h ON h.id=f.hesap_id WHERE h.gizli=0 "
+                          "ORDER BY f.bas DESC, f.id DESC"):
             f = self.bul(r["id"])
             try:
                 out.append(self.rapor(f))
@@ -236,4 +237,4 @@ class Farm:
             y["saat"] = round(y["net"] * 60 / y["dakika"])
         return {"aktif": [r for r in out if not r["son"]], "gecmis": [r for r in out if r["son"]], "bozuk": bozuk,
                 "slotlar": sorted(yer.values(), key=lambda y: -y["saat"]), "giderler": self.giderler(),
-                "hesaplar": self.v.hesaplar()["hesaplar"]}
+                "hesaplar": [h for h in self.v.hesaplar()["hesaplar"] if not h["gizli"]]}

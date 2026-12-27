@@ -391,6 +391,9 @@ class Program:
         if ad == "hesap":
             v.hesap_yaz(d)
             return {}
+        if ad == "hesap_gizle":
+            v.hesap_gizle(int(d["id"]), bool(d["deger"]))
+            return {}
         if ad == "excel":
             f = self.f.liste()
             return {"yol": v.excel(f["aktif"] + f["gecmis"])}

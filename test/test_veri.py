@@ -148,6 +148,38 @@ class VeriTest(unittest.TestCase):
         v.okuma_isle([okuma(150, "5.0/1170.0")], "2026-12-24 12:00:00")
         self.assertEqual([p["toplam"] for p in v.gunluk()["pivot"]], [450, 50])
 
+    def test_hesap_gizleme(self):
+        self.v = veri.Veri(self.k)
+        with self.v.db:                                   # 2.2.x verisi: sütun yok, güncellemede eklenir
+            self.v.db.execute("ALTER TABLE hesap DROP COLUMN gizli")
+            self.v.db.execute("PRAGMA user_version=4")
+        self.v.db.close()
+        self.v = veri.Veri(self.k)
+        a, b = (self.v.hesap_yaz({"ad": x, "sunucu": 4}) for x in "AB")
+        self.v.agirlik_ogren("1/1170.0", a)
+        self.v.agirlik_ogren("1/2835.0", b)
+        for saat, c in (("10", 100), ("11", 300)):
+            self.v.okuma_isle([okuma(c, "5/1170.0"), okuma(c * 10, "5/2835.0")], f"2026-01-01 {saat}:00:00")
+        self.v.okuma_isle([okuma(9000, "5/2835.0")], "2026-01-01 12:00:00")
+        f = farm.Farm(self.v)
+        no = f.baslat(b, "", "2026-01-01 12:00:00")
+        with self.assertRaises(veri.Hata):                # farm sürerken gizlenmez
+            self.v.hesap_gizle(b, True)
+        f.bitir(no)
+        once = (self.v.gunluk(), self.v.kazanc(), f.liste())
+        self.v.hesap_gizle(b, True)
+        g, k, l = self.v.gunluk(), self.v.kazanc(), f.liste()
+        self.assertEqual((g["hesaplar"], g["pivot"][0]["toplam"]), (["A"], 200))
+        self.assertEqual(([h["ad"] for h in k["hesaplar"]], k["zamanlar"][-1]), (["A"], "2026-01-01 11:00:00"))
+        self.assertEqual(([h["ad"] for h in l["hesaplar"]], l["gecmis"]), (["A"], []))
+        m, _ = self.v.okuma_isle([okuma(300, "5/1170.0")], "2026-01-01 13:00:00")
+        self.assertFalse(any("görünmeyen" in x for _, x in m))
+        import openpyxl
+        w = openpyxl.load_workbook(self.v.excel(l["gecmis"]))
+        self.assertFalse(any(c.value == "B" for s in w for r in s.iter_rows() for c in r) or "Luna4 B" in w.sheetnames)
+        self.v.hesap_gizle(b, False)                      # geri gösterince hiçbir şey eksilmemiş
+        self.assertEqual((self.v.gunluk(), self.v.kazanc(), f.liste()), once)
+
     def test_farm(self):
         v = self.hazir()
         f = farm.Farm(v)
