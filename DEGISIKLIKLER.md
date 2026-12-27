@@ -1,2 +1,2 @@
-- Farmdaki düşen eşya listesine "Kaldır" düğmesi eklendi. Tüccara satılan çöp eşya listeden çıkar, sonraki okuma ve farmlarda da görünmez; parası coin farkında sayılmaya devam eder.
-- Kaldırılan eşya Pazar → Eşyalar ve fiyatlar'da "Yok say" işareti kaldırılarak geri getirilir.
+- Slotun bir bölümünün üstüne yarı saydam oyun penceresi (sohbet gibi) binince aynı eşya "yeni eşya" sanılıyor, asıl eşya da "azalan" görünüyordu. Artık aynı eşya olarak okunur.
+- Bu yüzden ikiye bölünmüş eşyalar açılışta kendiliğinden birleşir (önce yedek alınır); süren farmdaki yanlış "Azalan" ve "Düşen" sayıları düzelir.

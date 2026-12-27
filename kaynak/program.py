@@ -44,6 +44,10 @@ class Program:
         self.f.sabitleri_cevir()
         self.okuyor = threading.Lock()
         self.son = {"zaman": None, "mesajlar": []}
+        b = self.v.golgelileri_birlestir()
+        if b:
+            self.son = {"zaman": time.strftime("%Y-%m-%d %H:%M:%S"), "mesajlar": [("bilgi", "Yanlışlıkla ayrı sayılan eşya "
+                        "asıl eşyasıyla birleştirildi: " + ", ".join(x if x == a else f"{x} → {a}" for x, a in b) + ".")]}
         self.sonraki = None
         self.kapan = threading.Event()
         self.pencereler = set()             # açık arayüz pencereleri

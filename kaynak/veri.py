@@ -354,6 +354,50 @@ class Veri:
             self.yaz("UPDATE esya SET yoksay=0, izle=? WHERE id=? AND yoksay=1",
                      dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), i)
 
+    def golgelileri_birlestir(self):
+        """2.2.4-2.3.2: bir bölümü karartılmış slot yeni eşya sanılıyordu. Böyle öğrenilmiş simgeyi asıl
+        eşyasına bağlar, adetlerini ona taşır. [(eski ad, asıl ad)] döner."""
+        rs = [(i, r) for i, r, _ in self.simgeler()]
+        temiz = [(i, r) for i, r in rs if okuma.esit_isik(r)]
+        cift = [(i, okuma.golgeli_bul(r, temiz)) for i, r in rs if not okuma.esit_isik(r)]
+        cift = [(x, y) for x, y in cift if y is not None]
+        if not cift:
+            return []
+        self.yedekle("birlestirme-oncesi")
+        out = []
+        for x, y in cift:
+            out.append((self.esya_adi(x), None))
+            with self.kilit, self.db:
+                self._birlestir(x, y)
+            out[-1] = (out[-1][0], self.esya_adi(y))
+        return out
+
+    def _birlestir(self, x, y):
+        a, b = (self.q("SELECT * FROM esya WHERE id=?", i)[0] for i in (x, y))
+        for r in self.q("SELECT * FROM stok WHERE esya_id=?", x):
+            e = self.q("SELECT * FROM stok WHERE esya_id=? AND kayit_id=?", y, r["kayit_id"])
+            yer = {**json.loads(e[0]["slotlar"] or "{}" if e else "{}"), **json.loads(r["slotlar"] or "{}")}
+            self.db.execute("INSERT OR REPLACE INTO stok VALUES(?,?,?,?,?)", (
+                r["kayit_id"], y, r["adet"] + (e[0]["adet"] if e else 0), max(r["tahmini"], e[0]["tahmini"] if e else 0),
+                json.dumps(yer) if yer else ""))
+        self.db.execute("INSERT OR IGNORE INTO fiyat SELECT ?,sunucu,fiyat FROM fiyat WHERE esya_id=?", (y, x))
+        self.db.execute("UPDATE gider SET esya_id=? WHERE esya_id=?", (y, x))
+        for f in self.q("SELECT id,veri FROM farm"):
+            v = json.loads(f["veri"])
+            if str(x) in v.get("banka", {}):
+                v["banka"][str(y)] = v["banka"].get(str(y), 0) + v["banka"].pop(str(x))
+            v.get("duzelt", {}).pop(str(x), None)           # elle düzeltme ayrı sayılan eşyaya göreydi
+            es = v.get("durum", {}).get("esya", [])
+            eski, asil = (next((s for s in es if s["id"] == i), None) for i in (x, y))
+            if eski and asil:
+                asil["art"], asil["az"] = asil["art"] + eski["art"], asil["az"] + eski["az"]
+                es.remove(eski)
+            elif eski:
+                eski["id"] = y
+            self.db.execute("UPDATE farm SET veri=? WHERE id=?", (json.dumps(v, ensure_ascii=False), f["id"]))
+        self.db.execute("DELETE FROM esya WHERE id=?", (x,))
+        self.db.execute("UPDATE esya SET ad=?, adetli=? WHERE id=?", (b["ad"] or a["ad"], max(a["adetli"], b["adetli"]), y))
+
     def esya_sil(self, i):
         r = self.q("SELECT * FROM esya WHERE id=?", i)
         if r and r[0]["ad"]:

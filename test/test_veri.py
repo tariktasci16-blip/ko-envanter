@@ -400,6 +400,39 @@ class OkuyucuTest(unittest.TestCase):
             self.assertEqual(sorted(x["adet"] for x in v.stok_tam(2).values()), [1, 5])
             v.db.close()
 
+    def test_bir_bolumu_karartilmis_slot(self):
+        """Alt yarısına yarı saydam pencere binmiş slot aynı eşya sayılır, yeni eşya öğrenilmez."""
+        with tempfile.TemporaryDirectory() as k:
+            v = veri.Veri(k)
+            es = v.simgeler()
+
+            def karart(r):
+                r = r.astype(np.float32)
+                r[24:] *= .43
+                return r.astype(np.uint8)
+            no, temiz, _ = min((e for e in es if okuyucu.ustu_acik(e[1])), key=lambda e: okuyucu.simge_benzer(karart(e[1]), e[1]))
+            koyu = karart(temiz)
+            self.assertTrue(okuyucu.esit_isik(temiz) and okuyucu.ustu_acik(temiz))
+            self.assertFalse(okuyucu.esit_isik(koyu) or okuyucu.ustu_acik(koyu))
+            self.assertLess(okuyucu.simge_benzer(koyu, temiz), okuyucu.ESIK_SIMGE_ACIK)
+            self.assertEqual(okuyucu.golgeli_bul(koyu, [(i, r) for i, r, _ in es]), no)
+            self.assertIsNone(okuyucu.golgeli_bul(koyu, [(i, r) for i, r, _ in es if i != no]))
+            # önceki sürümün ayrı eklediği eşya açılışta birleşir
+            v.agirlik_ogren("1.0/1170.0", v.hesap_yaz({"ad": "A", "sunucu": 4}))
+            f = farm.Farm(v)
+            v.okuma_isle([okuma(1, "5.0/1170.0", esya={no: 5}, yerler={no: {0: 5}})], "2026-12-24 10:00:00")
+            f.baslat(1, "", "2026-12-24 10:00:00")
+            x = v.yaz("INSERT INTO esya(ad,resim) VALUES('Yanlış',?)", (cv2.imencode(".png", koyu)[1].tobytes())).lastrowid
+            v.fiyat_yaz(x, 4, "70")
+            v.okuma_isle([okuma(2, "5.0/1170.0", esya={no: 3, x: 2}, yerler={no: {0: 3}, x: {1: 2}})], "2026-12-24 11:00:00")
+            self.assertEqual(sum(e["az"] + e["art"] for e in f.liste()["aktif"][0]["esya"]), 4)
+            self.assertEqual(v.golgelileri_birlestir(), [("Yanlış", v.esya_adi(no))])
+            self.assertEqual(v.golgelileri_birlestir(), [])
+            self.assertEqual(f.liste()["aktif"][0]["esya"], [])
+            self.assertEqual(v.stok_tam(2), {no: {"adet": 5, "tahmini": 0, "slotlar": {0: 3, 1: 2}}})
+            self.assertEqual(v.fiyatlar()[no, 4], 70)
+            v.db.close()
+
     def test_coin_basindaki_leke(self):
         g = {}
         for f in os.listdir(os.path.join(okuyucu.KOK, "sablon", "yazi")):

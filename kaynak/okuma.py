@@ -26,6 +26,7 @@ ESIK_SIMGE = 0.86
 ESIK_SIMGE_FARK = 0.05
 ESIK_SIMGE_ACIK = 0.96     # üstü açık slotta aynı eşya en az bu kadar benzer (yalnız rengi farklı parşömenler ~0,94)
 ESIK_SIMGE_ACIK_FARK = 0.02
+ESIK_KENAR = 0.57          # çerçevenin bir bölümü bundan sönükse slotun bir kısmı karartılmıştır
 ESIK_YAZI_ISIK = 0.4       # satırın en parlak yerine göre bundan sönük leke karakter sayılmaz
 
 
@@ -302,6 +303,49 @@ def simge_benzer(a, b):
     return en
 
 
+def _golge_benzer(u, b):
+    en = -1.
+    satir, sutun = np.nonzero(MASKE)
+    bb = (b * b).sum(1)
+    ub = (u * b).sum(1)
+    for yon in (satir, sutun):
+        for c in range(9, 35):
+            ilk = yon < c
+            g1, g2 = (ub[k].sum() / (bb[k].sum() + 1e-6) for k in (ilk, ~ilk))
+            if not (.2 < g1 < 1.3 and .2 < g2 < 1.3):
+                continue
+            v = u / np.where(ilk, g1, g2)[:, None]
+            v, w = v - v.mean(), b - b.mean()
+            en = max(en, float((v * w).sum() / (np.linalg.norm(v) * np.linalg.norm(w) + 1e-6)))
+    return en
+
+
+def golgeli_benzer(slot, simge):
+    """Slotun bir bölümü yarı saydam pencereyle karartılmışsa: iki parçanın ışığı eşitlenerek benzerlik."""
+    a = cv2.GaussianBlur(slot, (0, 0), .8).astype(np.float32)
+    b = cv2.GaussianBlur(simge, (0, 0), .8).astype(np.float32)[MASKE]
+    return max(_golge_benzer(np.roll(a, (dy, dx), (0, 1))[MASKE], b) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+
+
+def golgeli_bul(slot, simgeler):
+    """simgeler: [(id, resim)]. Karartılmış slottaki eşyanın numarası; emin değilse None."""
+    on = sorted(((simge_benzer(slot, r), i, r) for i, r in simgeler), key=lambda q: -q[0])[:6]
+    simgeler = [(i, r) for _, i, r in on]
+    p = sorted(((golgeli_benzer(slot, r), i) for i, r in simgeler), key=lambda q: -q[0])
+    if p and p[0][0] >= ESIK_SIMGE_ACIK and (len(p) < 2 or p[0][0] - p[1][0] >= ESIK_SIMGE_ACIK_FARK):
+        return p[0][1]
+    return None
+
+
+def esit_isik(slot):
+    """Çerçevenin karşılıklı iki kenarı aynı yerde birden sönüyorsa slotun o bölümü karartılmıştır."""
+    p = parlak(slot).astype(float)
+    for a in (np.maximum(p[5:38, :6].max(1), p[5:38, -6:].max(1)), np.maximum(p[:6, 5:38].max(0), p[-6:, 5:38].max(0))):
+        if min(np.median(a[i:i + 6]) for i in range(len(a) - 5)) < ESIK_KENAR * np.median(np.sort(a)[-12:]):
+            return False
+    return True
+
+
 def cerceve_tam(slot):
     """Slotun dört kenarında da parlak eşya çerçevesi var mı?"""
     p = parlak(slot).astype(int)
@@ -309,12 +353,19 @@ def cerceve_tam(slot):
     return all((k > 75).mean() > .9 for k in kenar)
 
 
+def cerceve_var(slot):
+    """Sönük de olsa dört kenarda çerçeve var mı? (Üstü tümüyle kapalı slotta yoktur.)"""
+    p = parlak(slot).astype(int)
+    kenar = [p[:6, 8:35].max(0), p[-6:, 26:35].max(0), p[8:28, :6].max(1), p[8:35, -6:].max(1)]
+    return all((k > 45).mean() > .9 for k in kenar)
+
+
 def ustu_acik(slot):
     """Çerçeve tam ve parlaksa doğru. Yarı saydam sohbet penceresi çerçeveyi soldurur; öyle bir
     slottan yeni eşya öğrenilmez, yoksa üstündeki yazıyla birlikte bozuk simge kaydedilir."""
     p = parlak(slot).astype(int)
     kenar = [np.median(k) for k in (p[:6, 8:35].max(0), p[-6:, 26:35].max(0), p[8:28, :6].max(1), p[8:35, -6:].max(1))]
-    return cerceve_tam(slot) and kenar[0] >= 140 and np.mean(kenar) >= 135
+    return cerceve_tam(slot) and esit_isik(slot) and kenar[0] >= 140 and np.mean(kenar) >= 135
 
 
 def dolu_mu(slot):
@@ -392,7 +443,19 @@ def pencere_oku(p, esyalar):
         cik["ham"]["slot"][n] = (sk[:2], ad)
         acik = ustu_acik(sl)
         ayri = sk[0][0] - sk[1][0] if len(sk) > 1 else 1.
-        if sk and (sk[0][0] >= ESIK_SIMGE_ACIK and ayri >= ESIK_SIMGE_ACIK_FARK or
+        golge = None
+        if sk and .6 < sk[0][0] < ESIK_SIMGE_ACIK and cerceve_var(sl):
+            golge = golgeli_bul(sl, [(i, r) for i, r, _ in esyalar])
+        if golge is not None:
+            adetli = next(q[2] for q in sk if q[1] == golge)
+            if ok or not adetli and not ad[0]:
+                m = int(ad[0]) if ok else 1
+                cik["esya"][golge] = cik["esya"].get(golge, 0) + m
+                cik["yerler"].setdefault(golge, {})[n] = m
+            else:
+                cik["kapali"].append(yer)
+                cik["kapali_no"].append(n)
+        elif sk and (sk[0][0] >= ESIK_SIMGE_ACIK and ayri >= ESIK_SIMGE_ACIK_FARK or
                    not acik and sk[0][0] >= ESIK_SIMGE and ayri >= ESIK_SIMGE_FARK):
             _, i, adetli = sk[0]
             if ok:
