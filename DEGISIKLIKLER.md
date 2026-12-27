@@ -1,2 +1,2 @@
-- Hesap gizleme: "Hesaplar ve ayarlar" bölümünde her hesabın yanında "Gizle" düğmesi var. Gizli hesap kazançta, günlük kayıtlarda, grafiklerde, farmda ve Excel'de görünmez, toplamlara katılmaz. Kayıtları silinmez, "Göster" ile geri gelir.
-- 2.2.4 ile gelen düzeltmeler de bu sürümde: kırmızı Blessed Upgrade Scroll ile sarı Blessed Elemental Scroll ayrı sayılır.
+- Farm giderlerinde "Kullanılan" sayısını elle yazınca sonraki azalmalar artık sayılmaya devam eder. Önceden yazılan sayı sabit kalıyor, Spirit of Genie düşse de artmıyordu.
+- Elle düzeltilen "Kullanılan" kutusunun kenarı turuncu olur; üzerine gelince programın kendi saydığı adet görünür, kutuyu boşaltınca ona döner.

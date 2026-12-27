@@ -253,6 +253,35 @@ class VeriTest(unittest.TestCase):
         f.duzenle({"id": i, "alan": "ekle_sil", "no": g, "deger": "1", "zaman": z})
         self.assertEqual(len(m(f.liste()["gecmis"][0])["eklenen"]), 1)
 
+    def test_kullanilan_elle(self):
+        v = self.hazir()
+        f = farm.Farm(v)
+        g = f.gider_yaz({"ad": "Genie", "maliyet": "100", "esya_id": 5})
+        b = f.gider_yaz({"ad": "Bağsız", "maliyet": "1"})
+        kul = lambda no=g: next(x for x in f.liste()["aktif"][0]["malzeme"] if x["id"] == no)["kul"]
+        self.kaydet(10, 1000, {2: {0: 5}, 5: {1: 11}})
+        i = f.baslat(1, "", "2026-12-24 10:00:00")
+        self.kaydet(11, 1000, {2: {0: 5}, 5: {1: 6}})
+        a = f.bul(i)
+        a["veri"]["gider"] = {str(g): {"kul": 4}}         # 2.3.0 ile yazılmış sabit sayı
+        f.veri_yaz(a)
+        f.sabitleri_cevir()
+        self.assertEqual(kul(), 4)
+        self.kaydet(12, 1000, {2: {0: 5}, 5: {1: 4}})     # iki tane daha azaldı
+        self.assertEqual(kul(), 6)
+        f.sabitleri_cevir()                               # ikinci açılış bir şey değiştirmez
+        self.assertEqual(kul(), 6)
+        f.duzenle({"id": i, "alan": "kul", "no": g, "deger": "9"})
+        self.kaydet(13, 1000, {2: {0: 5}, 5: {1: 3}})
+        self.assertEqual(kul(), 10)
+        f.duzenle({"id": i, "alan": "kul", "no": g, "deger": ""})
+        self.assertEqual(kul(), 8)
+        f.duzenle({"id": i, "alan": "kul", "no": b, "deger": "3"})
+        self.assertEqual(kul(b), 3)
+        f.bitir(i)
+        f.duzenle({"id": i, "alan": "kul", "no": g, "deger": "2"})
+        self.assertEqual(next(x for x in f.liste()["gecmis"][0]["malzeme"] if x["id"] == g)["kul"], 2)
+
     def test_bankaya_konan(self):
         v = self.hazir()
         f = farm.Farm(v)

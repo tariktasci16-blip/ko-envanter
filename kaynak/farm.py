@@ -54,6 +54,18 @@ class Farm:
         self.v.yaz("DELETE FROM gider WHERE id=?", i)
 
     # ------------------------------------------------------------ farm kaydı
+    def sabitleri_cevir(self):
+        """2.3.0 ve öncesinde elle yazılan "kullanılan" sabitti, sonraki azalmalar sayılmazdı. Süren farmda
+        ekrandaki sayı aynı kalacak biçimde farka çevrilir."""
+        for r in self.v.q("SELECT id FROM farm WHERE son IS NULL"):
+            f = self.bul(r["id"])
+            eski = {no: el["kul"] for no, el in f["veri"].get("gider", {}).items() if el.get("kul") is not None}
+            for no, kul in eski.items():
+                try:
+                    self.duzenle({"id": f["id"], "alan": "kul", "no": no, "deger": str(kul)})
+                except Hata:                     # kayıtları silinmiş farm ya da silinmiş malzeme
+                    pass
+
     def bul(self, i):
         r = self.v.q("SELECT f.*, h.ad hesap, h.sunucu, h.fiyat_sunucu FROM farm f JOIN hesap h ON h.id=f.hesap_id "
                      "WHERE f.id=?", i)
@@ -128,8 +140,10 @@ class Farm:
             konan = sum(x["adet"] for x in ek if not x["bekliyor"])     # okumada henüz görülmeyen paket beklesin
             # elle yazılan paket varsa: kullanılan = baştaki + konan - şimdiki
             kul = max(0, konan + g["az"] - g["art"]) if ek else g["az"]
-            fazla = max(0, g["art"] - g["az"] - konan) if ek and el.get("kul") is None else 0
-            kul = kul if el.get("kul") is None else el["kul"]
+            kul_elle = el.get("kul") is not None or "kul_fark" in el
+            fazla = max(0, g["art"] - g["az"] - konan) if ek and not kul_elle else 0
+            sayilan = kul                        # elle yazılan fark olarak saklanır, sonraki azalmalar üstüne eklenir
+            kul = el["kul"] if el.get("kul") is not None else max(0, kul + el.get("kul_fark", 0))
             al = el.get("al")
             if al is None and ek:                # konan paket kazanç değildir
                 al = 0
@@ -138,7 +152,8 @@ class Farm:
             m = g["maliyet"]
             gider += kul * (m or 0)
             alinan += al * (m or 0)
-            malzeme.append({**g, "kul": kul, "al": al, "eklenen": ek, "fazla": fazla, "elle": bool(el), "tutar": None if m is None else kul * m})
+            malzeme.append({**g, "kul": kul, "al": al, "eklenen": ek, "fazla": fazla, "elle": bool(el), "kul_elle": kul_elle, "sayilan": sayilan,
+                             "tutar": None if m is None else kul * m})
         t = [dt.datetime.strptime(x, BICIM) for x in (f["bas"], son)]
         dakika = a.get("dakika") or round((t[1] - t[0]).total_seconds() / 60, 1)
         fark = d["coin"][1] - d["coin"][0]
@@ -183,7 +198,19 @@ class Farm:
                 del a["duzelt"][no]
         elif alan == "dakika":
             a["dakika"] = adet_oku(deger) or None
-        elif alan in ("kul", "al"):
+        elif alan == "kul":
+            no, adet = str(int(d["no"])), adet_oku(deger)
+            m = next((x for x in self.rapor(f)["malzeme"] if str(x["id"]) == no), None)
+            if m is None:
+                raise Hata("Bu malzeme raporda yok. Sayfayı yenileyip yeniden dene.")
+            el = a.setdefault("gider", {}).setdefault(no, {})
+            el.pop("kul", None)
+            el.pop("kul_fark", None)
+            if adet is not None and adet != m["sayilan"]:
+                el["kul_fark"] = adet - m["sayilan"]
+            if all(x is None for x in el.values()):
+                del a["gider"][no]
+        elif alan == "al":
             a.setdefault("gider", {}).setdefault(str(int(d["no"])), {})[alan] = adet_oku(deger)
             if all(x is None for x in a["gider"][str(int(d["no"]))].values()):
                 del a["gider"][str(int(d["no"]))]

@@ -41,6 +41,7 @@ class Program:
     def __init__(self):
         self.v = Veri(KLASOR)
         self.f = farm.Farm(self.v)
+        self.f.sabitleri_cevir()
         self.okuyor = threading.Lock()
         self.son = {"zaman": None, "mesajlar": []}
         self.sonraki = None
