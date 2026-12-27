@@ -1,1 +1,2 @@
-- Farm hesabında %3 pazar komisyonu artık düşülmüyor; düşen eşya yazdığın satış fiyatıyla sayılır. Eski farm raporları da buna göre gösterilir. Pazar bölümünde komisyon eskisi gibi düşülür.
+- Farm raporunda her eşyanın yanında "Bankada" kutusu: bankaya koyduğun adedi yaz, satılmış sayılmaz ve kazançta kalır. Bankadan geri alınca kutuyu düzelt.
+- Tüm eşyalara birden uygulanan "sattım / bankaya koydum" seçimi kalktı; eski raporlardaki seçimin korunur.

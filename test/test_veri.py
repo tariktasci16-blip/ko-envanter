@@ -177,7 +177,7 @@ class VeriTest(unittest.TestCase):
         v.fiyat_yaz(2, 4, "9999")                # biten farm eski fiyatıyla kalır
         r = f.liste()["gecmis"][0]
         self.assertEqual((r["net"], r["saat"], r["dk"]), (net - 1000, round((net - 1000) / 2), round((net - 1000) / 120)))
-        f.duzenle({"id": i, "alan": "azalan", "deger": "tasi"})
+        f.duzenle({"id": i, "alan": "banka", "no": 2, "deger": "5"})
         f.duzenle({"id": i, "alan": "dakika", "deger": "60"})
         r = f.liste()["gecmis"][0]
         self.assertEqual((r["net"], r["saat"]), (net - 1000 + 5000, net - 1000 + 5000))
@@ -217,6 +217,33 @@ class VeriTest(unittest.TestCase):
         z = m(r)["eklenen"][1]["zaman"]
         f.duzenle({"id": i, "alan": "ekle_sil", "no": g, "deger": "1", "zaman": z})
         self.assertEqual(len(m(f.liste()["gecmis"][0])["eklenen"]), 1)
+
+    def test_bankaya_konan(self):
+        v = self.hazir()
+        f = farm.Farm(v)
+        v.fiyat_yaz(2, 4, "1000")
+        self.kaydet(10, 0, {2: {0: 1}})
+        i = f.baslat(1, "", "2026-12-24 10:00:00")
+        self.kaydet(11, 0, {2: {0: 4}})          # 3 düştü
+        self.kaydet(12, 1000, {2: {0: 1}})       # 1'i satıldı, 2'si bankada
+        net = lambda: f.liste()["aktif"][0]["net"]
+        banka = lambda n: f.duzenle({"id": i, "alan": "banka", "no": 2, "deger": n})
+        self.assertEqual(net(), 1000)
+        banka("2")
+        self.assertEqual(net(), 3000)
+        self.kaydet(13, 1000, {2: {0: 3}})       # bankadan geri alındı
+        banka("")
+        self.assertEqual(net(), 3000)
+        self.kaydet(14, 1000, {2: {0: 0}})       # 3'ü ve okunmadan düşen 1 tane bankada
+        banka("4")
+        self.assertEqual(net(), 5000 - 1000)
+        with self.assertRaises(veri.Hata):
+            banka("abc")
+        f.duzenle({"id": i, "alan": "banka", "no": 2, "deger": "0"})
+        r = f.bul(i)                              # eski sürümün genel "taşıdım" seçimi
+        r["veri"] = {"azalan": "tasi"}
+        f.veri_yaz(r)
+        self.assertEqual(f.liste()["aktif"][0]["satilan"], 0)
 
     def test_yok_sayilan_eldeki_adet_dusmus_sayilmaz(self):
         v = self.hazir()

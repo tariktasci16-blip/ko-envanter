@@ -107,10 +107,13 @@ class Farm:
         esya, dusen, satilan = [], 0, 0
         for e in d["esya"]:
             p = e["fiyat"]
+            # bankadaki adet hâlâ kullanıcının: azalanın o kadarı satış değildir, azalandan fazlası da düşmüştür
+            b = a.get("banka", {}).get(str(e["id"]), e["az"] if tasi else 0)
+            e = {**e, "banka": b, "art": e["art"] + max(0, b - e["az"])}
             e = {**e, "deger": None if p is None else e["art"] * p}
             if p is not None:
                 dusen += e["deger"]
-                satilan += 0 if tasi else e["az"] * p
+                satilan += max(0, e["az"] - b) * p
             esya.append(e)
         esya.sort(key=lambda e: (e["deger"] is not None, -(e["deger"] or 0), e["ad"]))
         malzeme, gider, alinan = [], 0, 0
@@ -136,7 +139,7 @@ class Farm:
         fark = d["coin"][1] - d["coin"][0]
         net = fark + dusen - satilan + alinan - gider
         hiz = dakika >= 1
-        return {**r, "okuma": son, "dakika": dakika, "dakika_elle": bool(a.get("dakika")), "azalan": "tasi" if tasi else "sat",
+        return {**r, "okuma": son, "dakika": dakika, "dakika_elle": bool(a.get("dakika")),
                 "ilk_coin": d["coin"][0], "son_coin": d["coin"][1], "coin_fark": fark, "dusen": dusen, "satilan": satilan,
                 "alinan": alinan, "gider": gider, "net": net, "dk": round(net / dakika) if hiz else None,
                 "saat": round(net * 60 / dakika) if hiz else None, "esya": esya, "malzeme": malzeme, "uyari": d["uyari"],
@@ -159,8 +162,9 @@ class Farm:
         a, alan, deger = f["veri"], d["alan"], d.get("deger")
         if alan == "yer":
             return self.v.yaz("UPDATE farm SET yer=? WHERE id=?", str(deger or "").strip()[:60], f["id"])
-        if alan == "azalan":
-            a["azalan"] = "tasi" if deger == "tasi" else "sat"
+        if alan == "banka":
+            adet = adet_oku(deger)
+            a.setdefault("banka", {})[str(int(d["no"]))] = adet or 0
         elif alan == "dakika":
             a["dakika"] = adet_oku(deger) or None
         elif alan in ("kul", "al"):
