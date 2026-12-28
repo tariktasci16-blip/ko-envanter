@@ -16,6 +16,7 @@ import webbrowser
 import cv2
 import numpy as np
 
+import bildirim
 import ekran
 import farm
 import guncelle
@@ -41,6 +42,7 @@ class Program:
     def __init__(self):
         self.v = Veri(KLASOR)
         self.f = farm.Farm(self.v)
+        self.b = bildirim.Bildirim(self.v, gunluge_yaz)
         self.f.sabitleri_cevir()
         self.f.banka_cevir()
         self.okuyor = threading.Lock()
@@ -71,7 +73,8 @@ class Program:
     def ikaz_ayir(self, okumalar):
         """Adı ve fiyatı girilmemiş ya da yok sayılan eşyanın okunamayan adedi sessizce atlanır."""
         onemsiz = {r["id"] for r in self.v.q("SELECT id FROM esya WHERE (yoksay=1 OR ad='') AND "
-                                               "id NOT IN (SELECT esya_id FROM gider WHERE esya_id IS NOT NULL)")}
+                                               "id NOT IN (SELECT esya_id FROM gider WHERE esya_id IS NOT NULL "
+                                               "UNION SELECT esya_id FROM bildirim WHERE esya_id IS NOT NULL)")}
         fiyatli = {i for i, _ in self.v.fiyatlar()}
         for o in okumalar:
             kalan, o["belirsiz"] = [], []
@@ -93,7 +96,7 @@ class Program:
     def kaydet(self, okumalar):
         m, self.bekleyen = self.v.okuma_isle(okumalar)
         self.bekleyen_no += 1
-        return m
+        return m + self.b.denetle()
 
     # ---------------------------------------------------------- simge durumundaki pencereler
     def yardim_var(self):
@@ -283,6 +286,7 @@ class Program:
             m, kalan = self.v.okuma_isle([o], eksik_uyar=False)
             if kalan:
                 raise Hata("Aynı ağırlık sınırında birden çok hesap var ve sunucuları da aynı; ayırt edilemiyor.")
+            m += self.b.denetle()
         self.bekleyen.pop(int(d["i"]))
         self.bekleyen_no += 1
         self.son = {"zaman": time.strftime("%Y-%m-%d %H:%M:%S"), "mesajlar": m}
@@ -379,6 +383,19 @@ class Program:
             return {"id": self.f.gider_yaz(d)}
         if ad == "gider_sil":
             self.f.gider_sil(int(d["id"]))
+            return {}
+        if ad == "bildirimler":
+            return {**self.b.liste(), "aralik": self.aralik}
+        if ad == "bildirim_ayar":
+            self.b.ayar_yaz(d)
+            return {}
+        if ad == "bildirim_yaz":
+            return {"id": self.b.yaz(d)}
+        if ad == "bildirim_sil":
+            self.b.sil(int(d["id"]))
+            return {}
+        if ad == "bildirim_dene":
+            self.b.gonder("KO Envanter", "Deneme bildirimi. Bunu görüyorsan bildirimler çalışıyor.")
             return {}
         if ad == "grafik":
             return v.grafik()

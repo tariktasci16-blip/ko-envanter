@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS hesap_agirlik(azami TEXT NOT NULL, hesap_id INTEGER N
 CREATE TABLE IF NOT EXISTS hesap_isim(id INTEGER PRIMARY KEY, hesap_id INTEGER NOT NULL, resim BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS gider(id INTEGER PRIMARY KEY, ad TEXT NOT NULL, maliyet INTEGER,
   esya_id INTEGER REFERENCES esya(id) ON DELETE SET NULL);
+CREATE TABLE IF NOT EXISTS bildirim(id INTEGER PRIMARY KEY, esya_id INTEGER UNIQUE REFERENCES esya(id) ON DELETE CASCADE,
+  ad TEXT NOT NULL, esik INTEGER NOT NULL, acik INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS bildirim_durum(bildirim_id INTEGER REFERENCES bildirim(id) ON DELETE CASCADE, hesap_id INTEGER,
+  adet INTEGER NOT NULL, seviye INTEGER NOT NULL, PRIMARY KEY(bildirim_id, hesap_id));
 CREATE TABLE IF NOT EXISTS farm(id INTEGER PRIMARY KEY, hesap_id INTEGER NOT NULL REFERENCES hesap(id),
   yer TEXT NOT NULL DEFAULT '', bas TEXT NOT NULL, son TEXT, bas_kayit INTEGER NOT NULL, veri TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS kayit_i ON kayit(hesap_id, zaman);
@@ -80,6 +84,7 @@ class Veri:
         self.yol = os.path.join(klasor, "kayitlar.db")
         self.kilit = threading.RLock()
         self.okunan = {}                    # hesap: envanterinin son başarılı okunduğu an (değişiklik olmasa da)
+        self.sayim = {}                     # son okuma: {hesap: (stok, adedi bilinmeyen eşyalar)}; stok[None]: coin, 0: kapalı slot var
         eski = os.path.isfile(self.yol) and os.path.getsize(self.yol) > 0
         self.db = sqlite3.connect(self.yol, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -229,9 +234,12 @@ class Veri:
         """ekran_oku çıktısını kaydeder. ([(tür, mesaj)], [hesabı bilinmeyen okuma]) döner."""
         zaman = zaman or dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         mesaj, gorulen, bekleyen = [], set(), []
+        self.sayim = {}
         with self.kilit, self.db:
             es = {r["id"]: r for r in self.q("SELECT id,ad,yoksay FROM esya")}
             gider = {r["esya_id"] for r in self.q("SELECT esya_id FROM gider WHERE esya_id IS NOT NULL")}
+            # bildirim için izlenen eşya "yok say" olsa da kaydedilir; farm ve kazançta yine görünmez
+            gider |= {r["id"] for r in self.q("SELECT id FROM esya WHERE yoksay=1 AND id IN (SELECT esya_id FROM bildirim)")}
             yoksay = {i for i, r in es.items() if r["yoksay"]} - gider
             for o in okumalar:
                 h, neden = self.hesap_bul(o)
@@ -288,6 +296,8 @@ class Veri:
                 if engel:
                     mesaj.append(("hata", f"{h['ad']}: kaydedilmedi. " + "; ".join(engel) + "."))
                     continue
+                self.sayim[h["id"]] = ({**stok, None: o["coin"]}, {b[0] for b in o.get("belirsiz", []) if b[0] not in tahmini} |
+                                       ({0} if o["kapali"] else set()))
                 stok = {i: a for i, a in stok.items() if i not in yoksay}
                 self.okunan[h["id"]] = zaman
                 adli = [es[i]["ad"] for i in sorted(tahmini) if i in es and es[i]["ad"] and i not in yoksay]
@@ -417,6 +427,7 @@ class Veri:
                 json.dumps(yer) if yer else ""))
         self.db.execute("INSERT OR IGNORE INTO fiyat SELECT ?,sunucu,fiyat FROM fiyat WHERE esya_id=?", (y, x))
         self.db.execute("UPDATE gider SET esya_id=? WHERE esya_id=?", (y, x))
+        self.db.execute("UPDATE OR IGNORE bildirim SET esya_id=? WHERE esya_id=?", (y, x))
         for f in self.q("SELECT id,veri FROM farm"):
             v = json.loads(f["veri"])
             if str(x) in v.get("banka", {}):

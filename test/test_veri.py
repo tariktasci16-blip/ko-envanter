@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kaynak"))
+import bildirim
 import farm
 import cv2
 import guncelle
@@ -472,6 +473,78 @@ class OkuyucuTest(unittest.TestCase):
         x = round(36.5 * okuyucu.K)                       # virgül biçiminde sönük leke
         im[8:8 + v.shape[0], x:x + v.shape[1]] = np.maximum(im[8:8 + v.shape[0], x:x + v.shape[1]], (v * .2).astype(np.uint8))
         self.assertEqual(okuyucu.satir_oku(im, "0123456789,")[0], "567")
+
+
+class BildirimTest(unittest.TestCase):
+    def test_sinirin_altina_dusunce(self):
+        with tempfile.TemporaryDirectory() as k:
+            v = veri.Veri(k)
+            a, b = (v.hesap_yaz({"ad": x, "sunucu": 4}) for x in ("Farmci", "Pazarci"))
+            v.agirlik_ogren("1/1170.0", a)
+            v.agirlik_ogren("1/1510.0", b)
+            bl = bildirim.Bildirim(v)
+            v.esya_yoksay(3, True)                       # pot "yok say" olsa da sayılır
+            ufak, buyuk = bl.yaz({"esya_id": 2}), bl.yaz({"esya_id": 3})
+            bl.yaz({"id": ufak, "ad": "Ufak pot", "esik": "200", "acik": False})
+            bl.yaz({"id": buyuk, "ad": "Büyük pot", "esik": "200", "acik": True})
+            n, giden, bozuk = iter(range(1000)), [], []
+
+            def ac(istek, timeout):
+                if bozuk:
+                    raise OSError("yok")
+                self.assertEqual(istek.full_url, "https://ntfy.sh/")
+                giden.append(json.loads(istek.data))
+                return io.BytesIO(b"{}")
+
+            def oku(adet, sinir="1170.0", **ek):
+                giden.clear()
+                o = okuma(next(n), "5.0/" + sinir, esya=adet, yerler={i: {i: x} for i, x in adet.items()}, **ek)
+                with mock.patch("urllib.request.urlopen", ac):
+                    v.okuma_isle([o], f"2026-01-01 10:{next(n) % 60:02d}:00")
+                    m = bl.denetle()
+                return [x["message"] for x in giden], m
+            self.assertEqual(oku({3: 150})[0], [])       # kanal yazılmadı: yalnız programda uyarır
+            self.assertEqual(len(oku({3: 150})[1]), 1)
+            bl.ayar_yaz({"kanal": "https://ntfy.sh/deneme-kanal_1"})
+            self.assertEqual(v.ayar("ntfy"), "deneme-kanal_1")
+            self.assertEqual(oku({2: 5, 3: 200})[0], [])     # tam sınırda; ufak pot seçili değil
+            bozuk.append(1)
+            self.assertEqual(oku({3: 199})[1][-1][0], "hata")
+            bozuk.clear()
+            self.assertEqual(oku({3: 199})[0], ["Farmci: Büyük pot azaldı, 199 kaldı (sınır 200)."])   # yeniden denendi
+            self.assertEqual(giden[0]["topic"], "deneme-kanal_1")
+            self.assertEqual(oku({3: 120})[0], [])           # aynı düşüş bir kez bildirilir
+            self.assertEqual(oku({}, kapali=["x"], kapali_no=[9])[0], [])        # kapalı slotta olabilir
+            self.assertEqual(oku({3: 20}, belirsiz=[(3, 8, "okunamadı")])[0], [])
+            self.assertEqual(oku({})[0], ["Farmci: Büyük pot bitti."])
+            self.assertEqual(oku({3: 900})[0], [])
+            self.assertEqual(len(oku({3: 10})[0]), 1)        # doldurulunca yeniden kurulur
+            self.assertEqual(oku({}, "1510.0")[0], [])       # hiç taşımayan karakter için "bitti" denmez
+            bl.ayar_yaz({"hesap": a})
+            self.assertEqual(oku({3: 5}, "1510.0")[0], [])   # seçilmeyen karakter
+            self.assertEqual(v.stok(v.q("SELECT max(id) m FROM kayit")[0]["m"]), {3: 5})
+            self.assertNotIn(3, [s["id"] for h in v.kazanc()["hesaplar"] for s in h.get("stok", [])])
+            bl.ayar_yaz({"hesap": 0})                        # Maestro pot: coin sınırı
+            c = bl.yaz({"coin": 1})
+            bl.yaz({"id": c, "ad": "Coin", "esik": "1.000.000", "acik": True})
+            with self.assertRaises(veri.Hata):
+                bl.yaz({"coin": 1})
+            v.sayim = {a: ({3: 900, None: 1000000}, set())}
+            self.assertEqual(bl.denetle(), [])
+            v.sayim = {a: ({3: 900, None: 950000}, {0})}
+            with mock.patch("urllib.request.urlopen", ac):
+                giden.clear()
+                self.assertEqual((len(bl.denetle()), bl.denetle()), (1, []))
+            self.assertEqual(giden[0]["message"], "Farmci: Coin azaldı, 950.000 kaldı (sınır 1.000.000).")
+            self.assertNotIn(None, bl.liste()["cantada"])
+            oku({3: 900})
+            self.assertEqual(v.sayim[a][0][None], v.q("SELECT coin FROM kayit ORDER BY id DESC LIMIT 1")[0]["coin"])
+            for kotu in ({"kanal": "a b"}, {"kanal": "baska.com/x"}):
+                with self.assertRaises(veri.Hata):
+                    bl.ayar_yaz(kotu)
+            with self.assertRaises(veri.Hata):
+                bl.yaz({"id": ufak, "ad": "x", "esik": "", "acik": True})
+            v.db.close()
 
 
 class IsimTest(unittest.TestCase):
