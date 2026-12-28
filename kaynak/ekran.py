@@ -6,7 +6,7 @@ import time
 
 import numpy as np
 
-BASLIK = "KO Envanter Defteri"
+BASLIK = "KO Farm Takip"
 WIN = sys.platform == "win32"
 
 

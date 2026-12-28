@@ -696,6 +696,6 @@ class Veri:
                for e in self.esyalar() if not e["yoksay"]])
         kl = os.path.join(self.klasor, "Excel")
         os.makedirs(kl, exist_ok=True)
-        yol = os.path.join(kl, f"KO-Envanter_{dt.datetime.now():%Y-%m-%d_%H%M%S}.xlsx")
+        yol = os.path.join(kl, f"KO-Farm-Takip_{dt.datetime.now():%Y-%m-%d_%H%M%S}.xlsx")
         wb.save(yol)
         return yol

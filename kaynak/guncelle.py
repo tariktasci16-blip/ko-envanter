@@ -17,7 +17,7 @@ import urllib.request
 import surum
 from veri import Hata
 
-DOSYA = "KO-Envanter.exe"
+DOSYA = "KO-Envanter.exe"    # değiştirme: kurulu eski sürümler güncellemeyi bu adla arar
 EN_BUYUK = 400_000_000
 
 

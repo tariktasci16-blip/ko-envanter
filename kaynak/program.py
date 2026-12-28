@@ -1,4 +1,4 @@
-"""KO Envanter Defteri: yerel sunucu + pencere. Yalnızca bu bilgisayardan (127.0.0.1) erişilir."""
+"""KO Farm Takip: yerel sunucu + pencere. Yalnızca bu bilgisayardan (127.0.0.1) erişilir."""
 import base64
 import http.server
 import json
@@ -395,7 +395,7 @@ class Program:
             self.b.sil(int(d["id"]))
             return {}
         if ad == "bildirim_dene":
-            self.b.gonder("KO Envanter", "Deneme bildirimi. Bunu görüyorsan bildirimler çalışıyor.")
+            self.b.gonder("KO Farm Takip", "Deneme bildirimi. Bunu görüyorsan bildirimler çalışıyor.")
             return {}
         if ad == "grafik":
             return v.grafik()

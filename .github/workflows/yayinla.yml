@@ -33,4 +33,4 @@ jobs:
           sed -i "s|^DEPO = \"\"|DEPO = \"$GITHUB_REPOSITORY\"|" kaynak/surum.py
           grep -q "^DEPO = \"$GITHUB_REPOSITORY\"" kaynak/surum.py
           python -m PyInstaller --noconfirm --clean KO-Envanter.spec
-          gh release create "v${{ steps.s.outputs.surum }}" dist/KO-Envanter.exe --target "$GITHUB_SHA" --title "KO Envanter ${{ steps.s.outputs.surum }}" --notes-file DEGISIKLIKLER.md
+          gh release create "v${{ steps.s.outputs.surum }}" dist/KO-Envanter.exe --target "$GITHUB_SHA" --title "KO Farm Takip ${{ steps.s.outputs.surum }}" --notes-file DEGISIKLIKLER.md

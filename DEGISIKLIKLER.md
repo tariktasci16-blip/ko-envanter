@@ -1,3 +1,4 @@
+- Programın adı "KO Farm Takip" oldu: pencere, telefon bildirimleri ve Excel dosyası yeni adı kullanır. Kayıtların aynı yerde durur.
 - Farm bölümüne "Bildirimler" sekmesi eklendi: pot, Wolf gibi malzeme yazdığın sayının altına düşünce ntfy.sh ile telefonuna haber gelir, bitince bir kez daha. Coinden harcayan Maestro pot için coin sınırı da yazılabilir. Ufak ve büyük potu ayrı ekleyip o an kullandığını seçebilirsin.
 - Farmda "Bankada" kutusuna yazılan adet artık "Düşen" sayısını artırmaz; "Azalan" da değişmez. Elle yazdığın sayılar olduğu gibi korunur.
 - Hesap artık oyunun sol üstündeki karakter adından tanınır. Seviye atlayınca ağırlık sınırı değişse de sorulmaz; iki karakterin sınırı aynı olsa da karışmaz. Ad ilk okumada kendiliğinden öğrenilir.

@@ -109,7 +109,7 @@ class Bildirim:
         if not satir or not v.ayar("ntfy"):
             return [("uyari", s + " Telefona haber vermem için Farm > Bildirimler'de kanalını yaz.") for s in satir]
         try:
-            self.gonder("KO Envanter", "\n".join(satir))
+            self.gonder("KO Farm Takip", "\n".join(satir))
         except Hata as e:                        # durum yazılmadı: sonraki okumada yeniden denenir
             return [("uyari", s) for s in satir] + [("hata", str(e) + " Sonraki okumada yeniden denenecek.")]
         for d in durum:

@@ -1,4 +1,4 @@
-﻿KO ENVANTER DEFTERİ
+﻿KO FARM TAKİP
 
 KULLANIM
 - KO-Envanter.exe dosyasını aç. Windows "bilinmeyen yayımcı" uyarısı gösterebilir, çünkü exe imzalı değil.
@@ -28,4 +28,4 @@ son_goruntu.png: son okunan ekran. hata.txt: sorun olursa ayrıntılar.
 Yedeği geri yüklemek için programı kapat, yedek dosyasını kayitlar.db adıyla bu klasöre kopyala.
 
 EXE'Yİ KENDİN DERLEMEK
-EXE_YAP.bat dosyasına çift tıkla. Bu yolla derlenen exe'de güncelleme düğmesi çalışmaz.
+EXE_YAP.bat dosyasına çift tıkla. Bu yolla derlenen exe'de güncelleme düğmesi çalışmaz.

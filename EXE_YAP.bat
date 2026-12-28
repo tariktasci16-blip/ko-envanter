@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title KO Envanter - exe olusturma
+title KO Farm Takip - exe olusturma
 set "PY="
 for %%V in (3.12 3.13 3.11) do if not defined PY (
   py -%%V -c "import struct,sys;sys.exit(struct.calcsize('P')!=8)" >nul 2>&1 && set "PY=py -%%V"
